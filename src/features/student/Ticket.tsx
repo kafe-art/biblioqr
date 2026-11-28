@@ -58,7 +58,7 @@ export function Ticket({ reservation, book }: { reservation: Reservation; book: 
           <div className="flex items-center gap-2">
             <Clock size={15} className="text-muted" aria-hidden />
             <dt className="sr-only">Recojo desde</dt>
-            <dd>Desde {fmtDateTime(reservation.pickupAt)} · {reservation.details?.map(d => d.copyId ?? 'Digital').join(', ') ?? reservation.copyId}</dd>
+            <dd>Desde {fmtDateTime(reservation.pickupAt)} · {reservation.details?.map(d => d.copyId ?? 'por asignar').join(', ') ?? reservation.copyId}</dd>
           </div>
         </dl>
       </div>

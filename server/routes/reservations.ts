@@ -25,7 +25,6 @@ reservationRoutes.post('/reservations', requirePermission('reservation:create'),
     for (const libroId of input.bookIds) {
       if (await tx.reservaDetalle.count({ where: { libroId, reserva: { usuarioId: user.id, estado: { in: [...activeStatuses] } } } })) return fail(409, 'Ya tienes una reserva activa de este título.')
       const book = await tx.libro.findUniqueOrThrow({ where: { id: libroId } })
-      if (book.formato === 'digital') return fail(409, 'Este título solo tiene edición digital.')
       const copy = await tx.ejemplar.findFirst({ where: { libroId, estado: 'available', condicion: { in: [...lendable] } }, orderBy: { id: 'asc' } })
       if (!copy) return fail(409, 'No hay ejemplares disponibles de ' + book.titulo + '.')
       await tx.ejemplar.update({ where: { id: copy.id, estado: 'available' }, data: { estado: 'reserved' } })

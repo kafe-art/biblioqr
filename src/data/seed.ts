@@ -1,5 +1,5 @@
 import { DAY, HOUR, POLICY, fineFor } from '../lib/rules'
-import type { AuditEntry, Book, BookFormat, Condition, Copy, Faculty, Fine, Loan, Pavilion, Reservation, User } from '../lib/types'
+import type { AuditEntry, Book, Condition, Copy, Faculty, Fine, Loan, Pavilion, Reservation, User } from '../lib/types'
 
 /** Datos simulados. Todas las fechas se calculan respecto a "ahora", así la
  *  demo siempre muestra préstamos vigentes, por vencer y en mora. */
@@ -19,6 +19,7 @@ export const SHELF_ROWS = 5
 export const SHELF_COLS = 8
 
 // ───────────── Libros ─────────────
+type BookFormat = 'fisico' | 'digital' | 'ambos' // columna histórica: hoy todo se presta en físico
 type BookRow = [
   isbn: string, title: string, author: string, year: number, genre: string, faculties: Faculty[], format: BookFormat,
   pages: number, pavilion: Pavilion, copies: number, demand: number, addedDaysAgo: number, synopsis: string,
@@ -73,7 +74,7 @@ const books: Book[] = BOOK_ROWS.map((r, i) => {
     return { id, condition: CONDITION_OVERRIDES[id] ?? 'excelente', status: 'available' }
   })
   return {
-    id: `b${n}`, isbn: r[0], title: r[1], author: r[2], year: r[3], genre: r[4], faculties: r[5], format: r[6], pages: r[7],
+    id: `b${n}`, isbn: r[0], title: r[1], author: r[2], year: r[3], genre: r[4], faculties: r[5], pages: r[7],
     location: { pavilion: r[8], shelf: (i % SHELVES_PER_PAVILION) + 1, row: ((i * 3) % SHELF_ROWS) + 1, col: ((i * 5) % SHELF_COLS) + 1 },
     copies, demand: r[10], addedAt: ago(r[11]), synopsis: r[12],
   }

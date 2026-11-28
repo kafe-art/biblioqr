@@ -8,10 +8,9 @@ import { Badge, Button, Card, EmptyState, Segmented, cn, inputCls } from '../../
 import { FACULTIES, PAVILIONS } from '../../data/seed'
 import { downloadCsv, parseCsv } from '../../lib/format'
 import { availableCopies } from '../../lib/rules'
-import type { Book, BookFormat, Condition, Copy, Faculty, Pavilion, Result } from '../../lib/types'
+import type { Book, Condition, Copy, Faculty, Pavilion, Result } from '../../lib/types'
 import { useLibrary, type BookInput } from '../../store/library'
 
-const FORMATS: Record<BookFormat, string> = { fisico: 'Físico', digital: 'Digital', ambos: 'Físico y digital' }
 const CONDITIONS: Record<Condition, { label: string; hint: string }> = {
   excelente: { label: 'Excelente', hint: 'Se puede prestar' },
   regular: { label: 'Regular', hint: 'Se puede prestar' },
@@ -21,8 +20,8 @@ const CONDITIONS: Record<Condition, { label: string; hint: string }> = {
 const COPY_STATUS: Record<Copy['status'], { label: string; tone: 'ok' | 'warn' | 'primary' }> = {
   available: { label: 'En estante', tone: 'ok' }, loaned: { label: 'Prestado', tone: 'warn' }, reserved: { label: 'Apartado para una reserva', tone: 'primary' },
 }
-const CSV_HEADERS = ['isbn', 'title', 'author', 'year', 'genre', 'faculties', 'synopsis', 'format', 'pages', 'pavilion', 'copies', 'coverUrl', 'editorial']
-const emptyInput = (): BookInput => ({ isbn: '', title: '', author: '', editorial: '', year: new Date().getFullYear(), genre: '', faculties: [], synopsis: '', format: 'fisico', pages: 0, pavilion: 'A', copies: 1, coverUrl: '' })
+const CSV_HEADERS = ['isbn', 'title', 'author', 'year', 'genre', 'faculties', 'synopsis', 'pages', 'pavilion', 'copies', 'coverUrl', 'editorial']
+const emptyInput = (): BookInput => ({ isbn: '', title: '', author: '', editorial: '', year: new Date().getFullYear(), genre: '', faculties: [], synopsis: '', pages: 0, pavilion: 'A', copies: 1, coverUrl: '' })
 type Filter = 'all' | 'available' | 'none'
 
 function validate(input: BookInput): string | null {
@@ -31,8 +30,8 @@ function validate(input: BookInput): string | null {
   if (!input.isbn.trim()) return 'Escribe el ISBN (está en la contraportada o en la página de créditos).'
   if (!Number.isInteger(input.year) || input.year < 1 || input.year > new Date().getFullYear() + 1) return 'El año de publicación no es válido.'
   if (!Number.isInteger(input.pages) || input.pages < 0) return 'El número de páginas no es válido.'
-  if (!Number.isInteger(input.copies) || input.copies < 0 || input.copies > 1000 || (input.format !== 'digital' && input.copies < 1)) return 'Un libro físico necesita al menos 1 ejemplar (máximo 1000).'
-  if (!(input.format in FORMATS) || !(input.pavilion in PAVILIONS)) return 'Formato o sala no válidos.'
+  if (!Number.isInteger(input.copies) || input.copies < 1 || input.copies > 1000) return 'Indica cuántos ejemplares tiene la biblioteca (entre 1 y 1000).'
+  if (!(input.pavilion in PAVILIONS)) return 'La sala no es válida.'
   if (input.faculties.some((f) => !FACULTIES.includes(f))) return 'Facultad no reconocida.'
   if (input.coverUrl) { try { if (!['https:', 'http:'].includes(new URL(input.coverUrl).protocol)) return 'El enlace de la portada debe empezar con http o https.' } catch { return 'El enlace de la portada no es válido.' } }
   return null
@@ -50,7 +49,7 @@ export function CatalogView() {
   const [importing, setImporting] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const notify = async (pending: Promise<Result<unknown>>, text: string) => { const r = await pending; if (!r.ok) { toast.error(r.error); return false } toast.success(text); return true }
-  const edit = (book: Book) => { setEditingId(book.id); setInput({ isbn: book.isbn, title: book.title, author: book.author, editorial: book.editorial ?? '', year: book.year, genre: book.genre, faculties: [...book.faculties], synopsis: book.synopsis, format: book.format, pages: book.pages, pavilion: book.location.pavilion, copies: book.copies.length, coverUrl: book.coverUrl ?? '' }) }
+  const edit = (book: Book) => { setEditingId(book.id); setInput({ isbn: book.isbn, title: book.title, author: book.author, editorial: book.editorial ?? '', year: book.year, genre: book.genre, faculties: [...book.faculties], synopsis: book.synopsis, pages: book.pages, pavilion: book.location.pavilion, copies: book.copies.length, coverUrl: book.coverUrl ?? '' }) }
   useEffect(() => { if (focusBookId) { const b = books.find((b) => b.id === focusBookId); if (b) edit(b); actions.focusBook(null) } }, [focusBookId, books, actions])
 
   const importFile = async (source: File) => {
@@ -62,7 +61,7 @@ export function CatalogView() {
       if (CSV_HEADERS.slice(0, -2).some((h) => !headers.includes(h))) throw new Error(`Faltan columnas. Descarga la plantilla y úsala como base.`)
       const inputs = rows.map((cells, i) => {
         const get = (key: string) => cells[headers.indexOf(key)]?.trim() ?? ''
-        const next: BookInput = { isbn: get('isbn'), title: get('title'), author: get('author'), editorial: get('editorial'), year: Number(get('year')), genre: get('genre'), faculties: get('faculties').split('|').filter(Boolean) as Faculty[], synopsis: get('synopsis'), format: get('format') as BookFormat, pages: Number(get('pages')), pavilion: get('pavilion') as Pavilion, copies: Number(get('copies')), coverUrl: get('coverUrl') }
+        const next: BookInput = { isbn: get('isbn'), title: get('title'), author: get('author'), editorial: get('editorial'), year: Number(get('year')), genre: get('genre'), faculties: get('faculties').split('|').filter(Boolean) as Faculty[], synopsis: get('synopsis'), pages: Number(get('pages')), pavilion: get('pavilion') as Pavilion, copies: Number(get('copies')), coverUrl: get('coverUrl') }
         const error = validate(next)
         if (error) throw new Error(`Fila ${i + 2}: ${error}`)
         return next
@@ -77,7 +76,7 @@ export function CatalogView() {
   const term = query.trim().toLocaleLowerCase()
   const visible = books
     .filter((b) => !term || `${b.title} ${b.author} ${b.isbn} ${b.genre}`.toLocaleLowerCase().includes(term))
-    .filter((b) => filter === 'all' || (filter === 'available' ? availableCopies(b).length > 0 : b.format !== 'digital' && availableCopies(b).length === 0))
+    .filter((b) => filter === 'all' || (filter === 'available' ? availableCopies(b).length > 0 : availableCopies(b).length === 0))
     .sort((a, b) => a.title.localeCompare(b.title, 'es'))
   const copyBook = books.find(b => b.id === copiesOf) ?? null
   const totalCopies = books.reduce((n, b) => n + b.copies.length, 0)
@@ -115,13 +114,12 @@ export function CatalogView() {
           <AnimatePresence initial={false}>
             {visible.map((book) => {
               const free = availableCopies(book).length
-              const digital = book.format === 'digital'
               return (
                 <motion.li key={book.id} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} className="group">
                   <button type="button" onClick={() => edit(book)} className="relative block w-full text-left" aria-label={`Editar ${book.title}`}>
                     <BookCover book={book} className="w-full transition-transform duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_18px_30px_-12px_rgb(15_23_42/0.55)]" />
-                    <span className={cn('absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold shadow-sm backdrop-blur', digital ? 'bg-sky-500/90 text-white' : free ? 'bg-emerald-500/90 text-white' : 'bg-rose-500/90 text-white')}>
-                      {digital ? 'Digital' : free ? `${free} libre${free === 1 ? '' : 's'}` : 'Agotado'}
+                    <span className={cn('absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold shadow-sm backdrop-blur', free ? 'bg-emerald-500/90 text-white' : 'bg-rose-500/90 text-white')}>
+                      {free ? `${free} libre${free === 1 ? '' : 's'}` : book.copies.length ? 'Agotado' : 'Sin ejemplares'}
                     </span>
                     <span className="absolute inset-x-2 bottom-2 flex justify-center gap-1.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-md:hidden">
                       <span className="rounded-lg bg-black/70 px-2.5 py-1 text-xs font-medium text-white backdrop-blur"><Pencil size={12} className="mr-1 inline" />Editar</span>
@@ -131,7 +129,7 @@ export function CatalogView() {
                     <p className="line-clamp-2 text-[14px] leading-snug font-semibold">{book.title}</p>
                     <p className="truncate text-xs text-muted">{book.author} · {book.year}</p>
                     <div className="flex items-center gap-1 pt-1">
-                      {!digital && <Button size="sm" variant="secondary" className="h-7 px-2 text-xs" onClick={() => setCopiesOf(book.id)}><Layers size={13} />{book.copies.length} ejemplar{book.copies.length === 1 ? '' : 'es'}</Button>}
+                      <Button size="sm" variant="secondary" className="h-7 px-2 text-xs" onClick={() => setCopiesOf(book.id)}><Layers size={13} />{book.copies.length} ejemplar{book.copies.length === 1 ? '' : 'es'}</Button>
                       <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Editar ${book.title}`} onClick={() => edit(book)}><Pencil size={14} /></Button>
                       <Button size="icon" variant="ghost" className="h-7 w-7 hover:text-bad" aria-label={`Eliminar ${book.title}`} onClick={() => setDeleting(book)}><Trash2 size={14} /></Button>
                     </div>
@@ -227,16 +225,12 @@ function BookEditor({ input, editing, busy, onChange, onClose, onSubmit }: { inp
             <Labeled label="Año de publicación"><input type="number" className={inputCls} min={1} max={new Date().getFullYear() + 1} value={input.year} onChange={(e) => set('year', e.target.valueAsNumber)} /></Labeled>
             <Labeled label="Páginas"><input type="number" className={inputCls} min={0} value={input.pages} onChange={(e) => set('pages', e.target.valueAsNumber)} /></Labeled>
           </div>
-          <div>
-            <span className="mb-1.5 block text-[13px] font-medium">Formato</span>
-            <Segmented value={input.format} onChange={(v) => set('format', v)} label="Formato" options={Object.entries(FORMATS).map(([value, label]) => ({ value: value as BookFormat, label }))} />
-          </div>
-          {input.format !== 'digital' && <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Labeled label="¿En qué sala va?"><select className={inputCls} value={input.pavilion} onChange={(e) => set('pavilion', e.target.value as Pavilion)}>{Object.entries(PAVILIONS).map(([key, p]) => <option key={key} value={key}>{p.name} · {p.area}</option>)}</select></Labeled>
             <Labeled label="Ejemplares físicos" hint={editing ? 'Para añadir más, usa el botón «ejemplares» del libro.' : '¿Cuántas copias tiene la biblioteca?'}>
               <input type="number" className={inputCls} min={1} max={1000} disabled={!!editing} value={input.copies} onChange={(e) => set('copies', e.target.valueAsNumber)} />
             </Labeled>
-          </div>}
+          </div>
           <div>
             <span className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium"><MapPin size={14} />¿Para qué facultades es útil?</span>
             <div className="flex flex-wrap gap-2">{FACULTIES.map((f) => {

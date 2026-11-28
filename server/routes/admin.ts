@@ -15,22 +15,21 @@ const bookSchema = z.object({
   isbn: z.string().trim().min(1).max(20), title: z.string().trim().min(1).max(255), author: z.string().trim().min(1).max(255),
   editorial: z.string().trim().max(150).optional(),
   year: z.number().int().min(1).max(new Date().getFullYear() + 1), genre: z.string().max(100), faculties: z.array(faculty).max(5),
-  synopsis: z.string().max(20000), format: z.enum(['fisico', 'digital', 'ambos']), pages: z.number().int().min(0),
-  pavilion: z.enum(['A', 'B', 'C']), copies: z.number().int().min(0).max(1000),
+  synopsis: z.string().max(20000), pages: z.number().int().min(0),
+  pavilion: z.enum(['A', 'B', 'C']), copies: z.number().int().min(1, 'Se requiere al menos un ejemplar físico.').max(1000),
   coverUrl: z.union([z.literal(''), z.string().max(300).url().refine(u => ['https:', 'http:'].includes(new URL(u).protocol))]).optional(),
-}).strict().refine(b => b.format === 'digital' || b.copies > 0, 'Se requiere un ejemplar físico')
+}).strict()
 async function saveBook(tx: Tx, input: z.infer<typeof bookSchema>, id?: bigint) {
   const category = input.genre.trim() || 'Sin género'
   const categoria = { connectOrCreate: { where: { nombre: category }, create: { nombre: category } } }
   const fields = { isbn: input.isbn, titulo: input.title, autor: input.author, editorial: input.editorial, anioPublicacion: input.year, categoria,
-    facultades: input.faculties, descripcion: input.synopsis, formato: input.format, paginas: input.pages, portadaPath: input.coverUrl || null }
+    facultades: input.faculties, descripcion: input.synopsis, formato: 'fisico', paginas: input.pages, portadaPath: input.coverUrl || null }
   if (id) {
     const prev = await tx.libro.findUniqueOrThrow({ where: { id }, include: catalogInclude })
-    if (input.format === 'digital' && prev.ejemplares.length) return fail(409,'El título tiene ejemplares físicos.')
     return tx.libro.update({ where: { id }, data: { ...fields, ubicacion: { ...prev.ubicacion as object, pavilion: input.pavilion } }, include: catalogInclude })
   }
   return tx.libro.create({ data: { ...fields, ubicacion: { pavilion: input.pavilion, shelf: 1, row: 1, col: 1 },
-    ejemplares: { create: Array.from({ length: input.format === 'digital' ? 0 : input.copies }, () => ({ ubicacion: input.pavilion })) } }, include: catalogInclude })
+    ejemplares: { create: Array.from({ length: input.copies }, () => ({ ubicacion: input.pavilion })) } }, include: catalogInclude })
 }
 adminRoutes.get('/admin/users', requirePermission('user:manage'), route(async (_req, res) => res.json({ users: (await db.usuario.findMany()).map(userDto) })))
 
@@ -128,7 +127,6 @@ adminRoutes.post('/admin/books/:id/copies', requirePermission('catalog:write'), 
   const copy = await transaction(async tx => {
     const book = await tx.libro.findUnique({ where: { id } })
     if (!book) return fail(404, 'Libro no encontrado.')
-    if (book.formato === 'digital') return fail(409, 'Un título digital no admite ejemplares físicos.')
     const copy = await tx.ejemplar.create({ data: { libroId: id, ubicacion: (book.ubicacion as { pavilion?: string })?.pavilion ?? '' } })
     await audit(tx, actor(req), 'inventory', `Alta de ejemplar ${copy.id}.`, 'ejemplares', copy.id, null, copyDto(copy))
     return copy

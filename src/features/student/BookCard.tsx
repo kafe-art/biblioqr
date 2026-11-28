@@ -1,11 +1,11 @@
 import { AnimatePresence, motion, useMotionValue, useSpring } from 'motion/react'
-import { BookmarkPlus, ChevronDown, Heart, Tablet } from 'lucide-react'
+import { BookmarkPlus, ChevronDown, Heart } from 'lucide-react'
 import { useState, type PointerEvent } from 'react'
 import { toast } from 'sonner'
 import { BookCover } from '../../components/BookCover'
 import { Badge, Button, cn } from '../../components/ui/primitives'
 import { PAVILIONS } from '../../data/seed'
-import { availableCopies, hasDigital, hasPhysical } from '../../lib/rules'
+import { availableCopies } from '../../lib/rules'
 import type { Book } from '../../lib/types'
 import { useLibrary } from '../../store/library'
 
@@ -13,7 +13,6 @@ import { useLibrary } from '../../store/library'
 export function AvailabilityChip({ book }: { book: Book }) {
   const n = availableCopies(book).length
   if (n > 0) return <Badge tone="ok" dot>{n} {n === 1 ? 'ejemplar disponible' : 'ejemplares disponibles'} en {PAVILIONS[book.location.pavilion].name}</Badge>
-  if (hasDigital(book)) return <Badge tone="primary"><Tablet size={11} aria-hidden /> {hasPhysical(book) ? 'Solo e-book por ahora' : 'E-book disponible'}</Badge>
   return <Badge tone="bad" dot>Ejemplares agotados</Badge>
 }
 
@@ -48,7 +47,6 @@ export function BookCard({ book, className }: { book: Book; className?: string }
   const rotateX = useSpring(rx, { stiffness: 260, damping: 22 })
   const rotateY = useSpring(ry, { stiffness: 260, damping: 22 })
   const canReserve = availableCopies(book).length > 0
-  const digital = hasDigital(book)
 
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'mouse') return
@@ -88,7 +86,7 @@ export function BookCard({ book, className }: { book: Book; className?: string }
 
         <Button size="sm" variant={canReserve ? 'primary' : 'secondary'} className="mt-3 w-full" style={{ marginTop: 'auto' }} onClick={() => actions.focusBook(book.id)}>
           <BookmarkPlus size={14} aria-hidden />
-          {canReserve ? 'Reservar ejemplar' : digital ? 'Ver e-book' : 'Ver ficha'}
+          {canReserve ? 'Reservar ejemplar' : 'Ver ficha'}
         </Button>
       </div>
     </article>

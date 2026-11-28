@@ -103,7 +103,7 @@ before(async () => {
   for (const b of catalog) {
     const category = await prisma.categoria.upsert({ where: { nombre: b.genre }, update: {}, create: { nombre: b.genre } })
     await prisma.libro.create({ data: { id: BigInt(b.id), categoriaId: category.id, isbn: b.id, titulo: b.title, autor: b.author, anioPublicacion: b.year,
-      facultades: b.faculties, descripcion: b.synopsis, formato: b.format, paginas: b.pages, ubicacion: b.location, createdAt: b.addedAt,
+      facultades: b.faculties, descripcion: b.synopsis, formato: 'fisico', paginas: b.pages, ubicacion: b.location, createdAt: b.addedAt,
       ejemplares: { create: {} } } })
   }
   // Cargar préstamos con fechas conocidas:

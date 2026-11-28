@@ -2,7 +2,7 @@ import * as RD from '@radix-ui/react-dialog'
 import { ArrowRight, CornerDownLeft, Search, SearchX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { NAV, type NavItem } from '../../lib/access'
-import { availableCopies, hasDigital, hasPhysical } from '../../lib/rules'
+import { availableCopies } from '../../lib/rules'
 import type { Book } from '../../lib/types'
 import { useLibrary } from '../../store/library'
 import { BookCover } from '../BookCover'
@@ -29,7 +29,6 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
   const { books, user, actions } = useLibrary()
   const [query, setQuery] = useState('')
   const [genre, setGenre] = useState('Todos')
-  const [format, setFormat] = useState<'all' | 'fisico' | 'digital'>('all')
   const [era, setEra] = useState<(typeof ERAS)[number]['id']>('all')
   const [onlyAvailable, setOnlyAvailable] = useState(false)
   const [active, setActive] = useState(0)
@@ -43,8 +42,6 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
     const matched = books
       .filter((b) => {
         if (genre !== 'Todos' && b.genre !== genre) return false
-        if (format === 'fisico' && !hasPhysical(b)) return false
-        if (format === 'digital' && !hasDigital(b)) return false
         if (onlyAvailable && availableCopies(b).length === 0) return false
         if (!eraTest(b.year)) return false
         return !q || normalize(`${b.title} ${b.author} ${b.genre} ${b.isbn} ${b.year}`).includes(q)
@@ -54,7 +51,7 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
       .map((book): Item => ({ kind: 'book', id: book.id, book }))
     const navs = user ? NAV[user.role].filter((n) => q && normalize(n.label).includes(q)).map((nav): Item => ({ kind: 'nav', id: nav.id, nav })) : []
     return [...navs, ...matched]
-  }, [books, query, genre, format, era, onlyAvailable, user])
+  }, [books, query, genre, era, onlyAvailable, user])
 
   useEffect(() => setActive(0), [items.length, query])
   useEffect(() => {
@@ -121,12 +118,6 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {([['all', 'Todo formato'], ['fisico', 'Físico'], ['digital', 'E-book']] as const).map(([id, label]) => (
-                <button key={id} type="button" aria-pressed={format === id} onClick={() => setFormat(id)} className={chipCls(format === id)}>
-                  {label}
-                </button>
-              ))}
-              <span className="mx-1 h-4 w-px bg-line" aria-hidden />
               <button type="button" aria-pressed={onlyAvailable} onClick={() => setOnlyAvailable((v) => !v)} className={chipCls(onlyAvailable)}>
                 Disponible ahora
               </button>
@@ -189,6 +180,5 @@ export function CommandBar({ open, onOpenChange }: { open: boolean; onOpenChange
 function Availability({ book }: { book: Book }) {
   const n = availableCopies(book).length
   if (n > 0) return <Badge tone="ok" dot>{n} disp.</Badge>
-  if (hasDigital(book)) return <Badge tone="primary">E-book</Badge>
   return <Badge tone="bad" dot>Agotado</Badge>
 }

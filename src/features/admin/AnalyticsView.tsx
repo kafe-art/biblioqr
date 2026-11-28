@@ -10,7 +10,7 @@ const pct = (value: number) => `${(value * 100).toFixed(1)} %`
 const tooltipStyle = { backgroundColor: 'var(--surface, #ffffff)', color: 'var(--fg, #111827)', border: '1px solid var(--line-strong, #64748b)', borderRadius: 12 }
 const chartTick = { fill: 'currentColor', style: { fill: 'var(--muted, currentColor)' }, fontSize: 12 }
 const METRICS: { key: keyof WeeklyKpis; label: string; format?: 'money' | 'rate'; lower?: boolean; hint: string }[] = [
-  { key: 'loans', label: 'Préstamos', hint: 'Entregas físicas y digitales durante la semana.' },
+  { key: 'loans', label: 'Préstamos', hint: 'Libros entregados en el mostrador durante la semana.' },
   { key: 'returns', label: 'Devoluciones', hint: 'Devoluciones registradas durante la semana.' },
   { key: 'overdueRate', label: 'Índice de mora', format: 'rate', lower: true, hint: 'Préstamos vencidos / préstamos abiertos al cierre.' },
   { key: 'finesIssued', label: 'Multas emitidas', format: 'money', lower: true, hint: 'Importe de multas creadas durante la semana.' },

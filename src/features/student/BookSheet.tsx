@@ -1,6 +1,6 @@
 import { MAX_RESERVATION_BOOKS } from '../../../shared/reservations'
 import { motion } from 'motion/react'
-import { Archive, CalendarClock, CheckCircle2, MapPin, Store, Tablet, TriangleAlert } from 'lucide-react'
+import { Archive, CalendarClock, CheckCircle2, MapPin, Store, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { BookCover } from '../../components/BookCover'
@@ -9,7 +9,7 @@ import { Badge, Button, cn } from '../../components/ui/primitives'
 import { PAVILIONS } from '../../data/seed'
 import { feedback } from '../../lib/feedback'
 import { fmtWeekday } from '../../lib/format'
-import { DAY, POLICY, availableCopies, eligibility, hasDigital } from '../../lib/rules'
+import { DAY, POLICY, availableCopies, eligibility } from '../../lib/rules'
 import type { PickupMethod } from '../../lib/types'
 import { useLibrary } from '../../store/library'
 import { AvailabilityChip, WishlistButton } from './BookCard'
@@ -70,7 +70,6 @@ export function BookSheet() {
   const ticket = reservations.find((r) => r.id === ticketId) ?? activeReservation
   const available = availableCopies(current).length
   const check = eligibility(user, loans, fines, true)
-  const digitalLoan = loans.find((l) => l.userId === user.id && l.bookId === current.id && l.copyId === null && !l.returnedAt)
   const daySlots = slots.find((s) => s.day === day) ?? slots[0]
 
   const confirm = async () => {
@@ -86,13 +85,6 @@ export function BookSheet() {
     feedback.success()
     setTicketId(res.data.id)
     toast.success('Reserva confirmada', { description: `Tu ticket ${res.data.code} ya está en Mi casillero.` })
-  }
-
-  const borrowDigital = async () => {
-    const res = await actions.borrowDigital(current.id)
-    if (!res.ok) return void toast.error('No se pudo prestar el e-book', { description: res.error })
-    feedback.success()
-    toast.success('E-book en tu casillero', { description: `Acceso por ${POLICY.loanDays} días.` })
   }
 
   const loc = current.location
@@ -222,15 +214,6 @@ export function BookSheet() {
           </div>
         )}
 
-        {hasDigital(current) && (
-          <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-line p-3">
-            <span className="flex items-center gap-2.5 text-sm">
-              <Tablet size={17} className="text-accent" aria-hidden />
-              {digitalLoan ? 'E-book activo en tu casillero' : 'También disponible como e-book'}
-            </span>
-            {!digitalLoan && <Button size="sm" variant="secondary" onClick={borrowDigital}>Prestar e-book</Button>}
-          </div>
-        )}
       </div>
     </Sheet>
   )

@@ -102,8 +102,8 @@ reportRoutes.get('/admin/reports/weekly', requireAuth, requirePermission('analyt
       tx.$queryRaw<{ genre: string; loans: SqlNumber; copies: SqlNumber; used: SqlNumber }[]>(Prisma.sql`
         SELECT COALESCE(NULLIF(g.nombre, ''), 'Sin género') AS "genre",
           SUM(COALESCE(l."total", 0)) AS "loans",
-          SUM(CASE WHEN b.formato <> 'digital' THEN COALESCE(c."total", 0) ELSE 0 END) AS "copies",
-          SUM(CASE WHEN b.formato <> 'digital' THEN COALESCE(c."used", 0) ELSE 0 END) AS "used"
+          SUM(COALESCE(c."total", 0)) AS "copies",
+          SUM(COALESCE(c."used", 0)) AS "used"
         FROM libros b JOIN categorias g ON g.id = b.categoria_id
         LEFT JOIN (
           SELECT libro_id, COUNT(*) AS "total" FROM reserva_detalle d JOIN reservas r ON r.id = d.reserva_id

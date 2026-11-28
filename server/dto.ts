@@ -12,7 +12,7 @@ export const userDto = (u: Usuario) => ({
 export const copyDto = (c: Ejemplar) => ({ id: c.codigoInventario, inventoryId: String(c.id), status: c.estado, condition: c.condicion })
 export const bookDto = (b: Libro & { categoria: Categoria; ejemplares: Ejemplar[] }) => ({
   id: String(b.id), title: b.titulo, editorial: b.editorial, author: b.autor, year: b.anioPublicacion, genre: b.categoria.nombre, isbn: b.isbn,
-  synopsis: b.descripcion, coverUrl: b.portadaPath, faculties: b.facultades, format: b.formato, pages: b.paginas, location: b.ubicacion,
+  synopsis: b.descripcion, coverUrl: b.portadaPath, faculties: b.facultades, pages: b.paginas, location: b.ubicacion,
   demand: b.demanda, addedAt: b.createdAt.getTime(), copies: b.ejemplares.map(copyDto),
 })
 export const loanDto = (d: ReservaDetalle & { reserva: Reserva; ejemplar: Ejemplar | null }) => ({

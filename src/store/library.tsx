@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { homeView } from '../lib/access'
 import { api } from '../lib/api'
 import { applyPolicy } from '../lib/rules'
-import type { AccessState, AuditEntry, AuthOutcome, Book, CodePurpose, StaffRole, BookFormat, Condition, Faculty, Fine, Loan, Pavilion, PickupMethod, Reservation, Result, Role, User } from '../lib/types'
+import type { AccessState, AuditEntry, AuthOutcome, Book, CodePurpose, StaffRole, Condition, Faculty, Fine, Loan, Pavilion, PickupMethod, Reservation, Result, Role, User } from '../lib/types'
 
 export interface State {
   users: User[]
@@ -31,7 +31,6 @@ export interface BookInput {
   genre: string
   faculties: Faculty[]
   synopsis: string
-  format: BookFormat
   pages: number
   pavilion: Pavilion
   copies: number
@@ -131,8 +130,6 @@ export function createActions(get: () => State, set: (next: State) => void, onRe
     },
     reserve: (bookIds: string[], pickupAt: number, method: PickupMethod) => mutate<Reservation>('/reservations', 'POST', { bookIds, pickupAt, method }, r => ({ ...r.reservation, qrToken: r.qrToken })),
     cancelReservation: (id: string) => mutate('/reservations/'+encodeURIComponent(id), 'DELETE', {}, nothing),
-    borrowDigital: (bookId: string) => mutate<Loan>('/loans/digital', 'POST', { bookId }, r => r.loan),
-    returnDigital: (id: string) => mutate('/loans/'+encodeURIComponent(id)+'/return-digital', 'POST', {}, nothing),
     renewLoan: (id: string) => mutate<Loan>('/loans/'+encodeURIComponent(id)+'/renew', 'POST', {}, r => r.loan),
     checkout: (userId: string, copyId: string) => mutate<Receipt>('/circulation/checkout', 'POST', { userCode: get().users.find(u => u.id === userId)?.code ?? userId, copyId }, r => r),
     deliverReservation: (qrToken: string) => mutate<Receipt>('/circulation/scan', 'POST', { qrToken }, r => r),

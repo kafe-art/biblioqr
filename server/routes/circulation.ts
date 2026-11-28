@@ -103,26 +103,3 @@ circulationRoutes.post('/loans/:id/renew', requirePermission('loan:renew'), rout
   })
   res.json({ loan })
 }))
-circulationRoutes.post('/loans/digital', requirePermission('reservation:create'), route(async (req,res) => {
-  const { bookId } = z.object({ bookId: dbId }).strict().parse(req.body)
-  const loan = await transaction(async tx => {
-    const user = await eligible(tx,actor(req).id,1)
-    const book = await tx.libro.findUniqueOrThrow({ where: { id: bookId } })
-    if (book.formato === 'fisico') return fail(409,'Sin edición digital.')
-    if (await tx.reservaDetalle.count({ where: { reserva: { usuarioId: user.id }, libroId: bookId, ejemplarId: null, estado: 'collected' } })) return fail(409,'Ya tienes este e-book.')
-    const id = await immediate(tx,user,user,bookId,null)
-    return loanDto(await tx.reservaDetalle.findUniqueOrThrow({ where: { id }, include: loanInclude }))
-  })
-  res.status(201).json({ loan })
-}))
-circulationRoutes.post('/loans/:id/return-digital', requirePermission('loan:renew'), route(async (req,res) => {
-  const id = paramId(req)
-  emptyBody.parse(req.body ?? {})
-  await transaction(async tx => {
-    const d = await tx.reservaDetalle.findUniqueOrThrow({ where: { id }, include: loanInclude })
-    if (d.reserva.usuarioId !== actor(req).id) return fail(403,'Préstamo ajeno.')
-    if (d.ejemplarId) return fail(409,'Devuelve este ejemplar en mostrador.')
-    await checkin(tx,id,actor(req))
-  })
-  res.json({ ok: true })
-}))

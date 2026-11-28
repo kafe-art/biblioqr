@@ -16,7 +16,6 @@ export type Faculty =
 
 export type Condition = 'excelente' | 'regular' | 'mantenimiento' | 'baja'
 export type CopyStatus = 'available' | 'loaned' | 'reserved'
-export type BookFormat = 'fisico' | 'digital' | 'ambos'
 export type Pavilion = 'A' | 'B' | 'C'
 
 /** Ejemplar físico. Su `id` es el código de barras que lee el escáner. */
@@ -43,7 +42,6 @@ export interface Book {
   genre: string
   faculties: Faculty[]
   synopsis: string
-  format: BookFormat
   pages: number
   location: ShelfLocation
   copies: Copy[]
@@ -76,7 +74,6 @@ export interface User {
 export interface Loan {
   id: string
   bookId: string
-  /** `null` = préstamo digital (e-book), no ocupa ejemplar físico. */
   copyId: string | null
   userId: string
   loanedAt: number

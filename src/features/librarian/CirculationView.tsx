@@ -140,7 +140,7 @@ export function CirculationView() {
             return <label key={l.id} className={cn('flex cursor-pointer items-center gap-3 rounded-xl border p-2 transition-colors', loanId === l.id ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-line hover:border-line-strong')}>
               <input type="radio" name="incident-loan" className="sr-only" checked={loanId === l.id} onChange={() => setLoanId(l.id)} />
               {b && <BookCover book={b} className="w-10 shrink-0" />}
-              <span className="min-w-0 text-sm"><span className="line-clamp-1 font-medium">{b?.title ?? 'Libro'}</span><span className="block truncate text-xs text-muted">{u?.name} · {l.copyId ?? 'Digital'}</span></span>
+              <span className="min-w-0 text-sm"><span className="line-clamp-1 font-medium">{b?.title ?? 'Libro'}</span><span className="block truncate text-xs text-muted">{u?.name} · {l.copyId}</span></span>
             </label> })}</div> : <p className="text-sm text-muted">No hay préstamos activos.</p>}
         </fieldset>
         <fieldset><legend className="mb-2 text-[13px] font-medium">2. ¿Qué pasó?</legend>

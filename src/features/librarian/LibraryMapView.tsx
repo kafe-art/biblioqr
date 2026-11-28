@@ -6,7 +6,7 @@ import { Dialog } from '../../components/ui/overlays'
 import { Button, Card, EmptyState, Field, Segmented, Skeleton, inputCls } from '../../components/ui/primitives'
 import { PAVILIONS, SHELVES_PER_PAVILION, SHELF_ROWS, SHELF_COLS } from '../../data/seed'
 import type { Book, Pavilion, ShelfLocation } from '../../lib/types'
-import { availableCopies, hasPhysical, isLendable } from '../../lib/rules'
+import { availableCopies, isLendable } from '../../lib/rules'
 import { useLibrary } from '../../store/library'
 import { bottomSheet, useDesk, useMobile } from './desk'
 import { ShelfGrid, type ShelfCell } from './components/ShelfGrid'
@@ -24,7 +24,7 @@ export function LibraryMapView() {
   const { books, focusBookId, reservations, actions, loading } = useLibrary()
   const { request } = useDesk()
   const mobile = useMobile()
-  const focus = books.find(b => b.id === focusBookId && hasPhysical(b))
+  const focus = books.find(b => b.id === focusBookId)
   const [room, setRoom] = useState<Pavilion>(focus?.location.pavilion ?? 'A')
   const [selected, setSelected] = useState<ShelfLocation | undefined>(focus?.location)
   const [query, setQuery] = useState('')
@@ -43,7 +43,7 @@ export function LibraryMapView() {
     const result = new Map<number, ShelfCell[]>()
     for (const b of books) {
       const { pavilion, shelf, row, col } = b.location
-      if (!hasPhysical(b) || pavilion !== room) continue
+      if (pavilion !== room) continue
       const cells = result.get(shelf) ?? []
       const cell = cells.find(c => c.row === row && c.col === col)
       if (cell) cell.titles.push(b)
@@ -68,9 +68,9 @@ export function LibraryMapView() {
       <Segmented value={room} options={(Object.keys(PAVILIONS) as Pavilion[]).map(p => ({ value: p, label: 'Sala ' + p }))} label="Sala" onChange={p => { setRoom(p); setSelected(undefined); actions.focusBook(null) }} />
       <Field label="Buscar un libro por título">{id => <input id={id} type="search" className={inputCls} value={query} onChange={e => setQuery(e.target.value)} />}</Field>
     </div>
-    {query.trim() && <Card className="p-4"><ul>{books.filter(b => hasPhysical(b) && b.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(b => <li key={b.id}><button type="button" className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-surface-2" onClick={() => { actions.focusBook(b.id); setRoom(b.location.pavilion); setSelected(b.location); setQuery('') }}>
+    {query.trim() && <Card className="p-4"><ul>{books.filter(b => b.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(b => <li key={b.id}><button type="button" className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-surface-2" onClick={() => { actions.focusBook(b.id); setRoom(b.location.pavilion); setSelected(b.location); setQuery('') }}>
         <BookCover book={b} className="w-9 shrink-0" /><span className="min-w-0 flex-1"><span className="line-clamp-1 font-medium">{b.title}</span><span className="text-xs text-muted">Sala {b.location.pavilion} · Estante {b.location.shelf}</span></span><Availability book={b} /></button></li>)}</ul>
-      {!books.some(b => hasPhysical(b) && b.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) && <p className="text-sm text-muted">Ningún libro físico coincide con esa búsqueda.</p>}</Card>}
+      {!books.some(b => b.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) && <p className="text-sm text-muted">Ningún libro coincide con esa búsqueda.</p>}</Card>}
     {!loading && !shelves.size ? <EmptyState icon={Library} title="Esta sala no tiene ejemplares físicos registrados." description="Selecciona otra sala o busca un título." /> :
       <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto md:grid md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: SHELVES_PER_PAVILION }, (_,i) => <div className="w-full min-w-0 shrink-0 snap-center" key={room + i}>{loading ? <Skeleton className="h-48" /> : <ShelfGrid pavilion={room} shelf={i+1} rows={SHELF_ROWS} cols={SHELF_COLS} cells={shelves.get(i+1) ?? []} focusBookId={focusBookId}
         selected={selected?.shelf === i+1 ? selected : undefined} onSelect={c => { setSelected({ pavilion: room, shelf: i+1, row: c.row, col: c.col }); setSheet(true) }} />}</div>)}</div>}

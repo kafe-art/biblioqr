@@ -35,12 +35,12 @@ export function ReservationCard({ reservation: r, queue = false }: { reservation
   }
   return <motion.div key={failure} layoutId={reduced ? undefined : r.id} animate={failure && !reduced ? { x: [0,-6,6,-4,4,0] } : { x: 0 }} transition={{ duration: 0.35 }}>
     <ResultCard variant="compact" tone="neutral" title={r.code} user={user} covers={booksHere.filter(b => !!b)}
-      book={{ title: items.map((item,i) => booksHere[i]?.title ?? item.bookId).join(' · '), copyId: items.map(item => item.copyId ?? 'Digital').join(', ') }}
+      book={{ title: items.map((item,i) => booksHere[i]?.title ?? item.bookId).join(' · '), copyId: items.map(item => item.copyId ?? 'por asignar').join(', ') }}
       meta={[{ label: r.status === 'pending' ? 'Por preparar' : RESERVATION_STATUS[r.status].label, value: '', status: status[r.status] },
         { label: 'Recoge', value: fmtDateTime(r.pickupAt) }, { label: 'Caduca', value: fmtDateTime(r.expiresAt), status: active && r.expiresAt - Date.now() < 2 * HOUR ? 'soon' : undefined },
         ...(r.locker ? [{ label: 'Locker', value: r.locker }] : [])]}
       actions={active && <>{r.status === 'pending' && <Button size="lg" variant={queue ? 'secondary' : 'primary'} disabled={busy} onClick={() => change(false)}>Ya la preparé · marcar lista</Button>}
-        {items.map((item,i) => booksHere[i]?.format !== 'digital' && <Button key={item.bookId} variant="secondary" onClick={() => go('mapa', { reservationId: r.id }, item.bookId)}>{items.length === 1 ? '¿Dónde está?' : '¿Dónde está el ' + (i+1) + '.º?'}</Button>)}
+        {items.map((item,i) => <Button key={item.bookId} variant="secondary" onClick={() => go('mapa', { reservationId: r.id }, item.bookId)}>{items.length === 1 ? '¿Dónde está?' : '¿Dónde está el ' + (i+1) + '.º?'}</Button>)}
         {!queue && <Button variant="ghost" disabled={busy} onClick={() => setConfirm(true)}>Cancelar reserva</Button>}</>} />
     <Dialog open={confirm} onOpenChange={setConfirm} title={'¿Cancelar la reserva ' + r.code + '?'} description="Los libros vuelven al estante y el estudiante recibirá un aviso.">
       <div className="flex gap-2"><Button variant="secondary" onClick={() => setConfirm(false)}>Conservar reserva</Button><Button variant="danger" disabled={busy} onClick={() => change(true)}>Cancelar reserva</Button></div>

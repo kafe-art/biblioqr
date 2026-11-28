@@ -26,8 +26,6 @@ export const money = (n: number) => `${POLICY.currency} ${n.toFixed(2)}`
 
 export const isLendable = (c: Copy) => c.condition === 'excelente' || c.condition === 'regular'
 export const availableCopies = (b: Book) => b.copies.filter((c) => c.status === 'available' && isLendable(c))
-export const hasDigital = (b: Book) => b.format !== 'fisico'
-export const hasPhysical = (b: Book) => b.format !== 'digital'
 
 /** Días de mora: cada día o fracción cuenta como un día completo. */
 export const daysLate = (dueAt: number, at = Date.now()) => Math.max(0, Math.ceil((at - dueAt) / DAY))

@@ -196,18 +196,6 @@ test('mostrador, incidencia, sanción resuelta y aviso de lectura', async () => 
   assert.deepEqual(event.datosNuevos,{ estado: 'paid' })
 })
 
-test('el préstamo digital usa un detalle sin ejemplar y admite renovación y devolución', async () => {
-  const b = await prisma.libro.update({ where: { id: BigInt(bookId) }, data: { formato: 'ambos' } })
-  const session = await request('/auth/login','',{ identifier: '401', password })
-  assert.equal(session.status,401)
-  const other = await request('/auth/login','',{ identifier: 'OTRO', password })
-  assert.equal(other.status,200)
-  const loan = await request('/loans/digital',other.cookie,{ bookId: String(b.id) })
-  assert.equal(loan.status,201)
-  assert.equal(loan.body.loan.copyId,null)
-  const renewed = await request('/loans/'+loan.body.loan.id+'/renew',other.cookie,{})
-  assert.equal(renewed.status,200)
-  assert.equal(renewed.body.loan.renewals,1)
-  assert.equal((await request('/loans/'+loan.body.loan.id+'/return-digital',other.cookie,{})).status,200)
-  assert.equal((await request('/loans/'+loan.body.loan.id+'/return-digital',other.cookie,{})).status,409)
+test('ya no existen préstamos digitales: todo se presta en físico', async () => {
+  assert.equal((await request('/loans/digital',studentCookie,{ bookId })).status,404)
 })
