@@ -169,6 +169,12 @@ test('personal: solicitud pendiente hasta que el administrador la aprueba', asyn
   assert.equal((await request('/admin/requests/'+requester.id+'/approve',admin.cookie,{ role: 'librarian' })).status,200)
   const approved = await request('/auth/login','',{ identifier: email, password: 'clave-segura-2' })
   assert.equal(approved.status,200); assert.equal(approved.body.user.role,'librarian')
+  // An account the admin authorized beforehand (no password yet) is activated directly.
+  await prisma.usuario.create({ data: { codigoUsuario: 'P-DUENA', email: 'duena@example.test', nombres: 'Dueña', rol: 'admin' } })
+  assert.match((await request('/auth/login','',{ identifier: 'duena@example.test', password: 'x' })).body.error, /Crear mi cuenta/)
+  const ownerOtp = await putCode('duena@example.test', 'register')
+  const owner = await request('/auth/staff/request','',{ email: 'duena@example.test', otp: ownerOtp, name: 'Dueña Biblioteca', role: 'librarian', password: 'clave-segura-3' })
+  assert.equal(owner.status,200); assert.equal(owner.body.user.role,'admin')
 })
 
 test('mostrador, incidencia, sanción resuelta y aviso de lectura', async () => {

@@ -138,6 +138,7 @@ authRoutes.post('/auth/login', limiter(20), route(async (req, res) => {
   const input = z.object({ identifier: z.string().trim().min(1).max(254), password: z.string().min(1).max(128) }).strict().parse(req.body)
   const user = await db.usuario.findFirst({ where: { OR: [{ email: input.identifier.toLowerCase() }, { codigoUsuario: input.identifier.toUpperCase() }] } })
   const valid = await checkPassword(input.password, user?.passwordHash || await dummyHash)
+  if (user && !user.passwordHash && user.rol !== 'student' && user.estadoAcceso === 'aprobado') return fail(401, 'Aún no creaste tu contraseña. Pulsa «Crear mi cuenta» para hacerlo con un código enviado a tu correo.')
   if (!user || !user.passwordHash || !valid) return fail(401, 'Correo o contraseña incorrectos.')
   if (user.estadoAcceso !== 'aprobado') { accessStatus(res, user); return }
   if (!user.activo) blockedError()
@@ -167,7 +168,9 @@ async function requestable(address: string) {
   const user = await db.usuario.findUnique({ where: { email: address } })
   if (!user) return null
   if (user.rol === 'student' && user.estadoAcceso === 'aprobado') return fail(409, 'Este correo pertenece a una cuenta de estudiante. Usa otro correo para el acceso de personal.')
-  if (user.estadoAcceso === 'aprobado') return fail(409, 'Este correo ya tiene acceso. Ingresa con tu contraseña o restablécela.')
+  // Pre-authorized (ADMIN_EMAIL) or asked by an admin for a new password: creating the account activates it.
+  if (user.estadoAcceso === 'aprobado' && !user.passwordHash) { if (!user.activo) return fail(403, 'Tu cuenta está bloqueada. Comunícate con la administración.'); return user }
+  if (user.estadoAcceso === 'aprobado') return fail(409, 'Este correo ya tiene una cuenta. Ingresa con tu contraseña o restablécela.')
   if (user.estadoAcceso === 'pendiente') return fail(409, 'Ya enviaste una solicitud con este correo. Ingresa con tu contraseña para ver su estado.')
   return user
 }
@@ -185,6 +188,15 @@ authRoutes.post('/auth/staff/request', limiter(30), route(async (req, res) => {
   notStudentDomain(input.email)
   const previous = await requestable(input.email)
   await consumeCode(input.email, 'register', input.otp)
+  if (previous?.estadoAcceso === 'aprobado') {
+    const activated = await transaction(async tx => {
+      const user = await tx.usuario.update({ where: { id: previous.id }, data: { nombres: input.name, apellidos: '', passwordHash: await hashPassword(input.password) } })
+      await audit(tx, user, 'user', `Cuenta de personal ${user.id} activada con código por correo.`)
+      return user
+    })
+    await startSession(req, res, activated, 'Cuenta de personal activada con código por correo.')
+    return
+  }
   const data = { nombres: input.name, apellidos: '', passwordHash: await hashPassword(input.password), estadoAcceso: 'pendiente' as const, rolSolicitado: input.role, solicitadoEn: new Date(), activo: true }
   const user = await transaction(async tx => {
     const user = previous

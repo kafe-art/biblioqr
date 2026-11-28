@@ -658,8 +658,8 @@ function StaffFlow() {
             <PrimaryButton type="submit" busy={busy} disabled={!emailOk || !password}>Ingresar <ArrowRight size={18} /></PrimaryButton>
             <p className="mt-4 text-center"><LinkButton onClick={() => go('forgot')}><KeyRound size={14} /> ¿Olvidaste tu contraseña?</LinkButton></p>
             <div className="mt-6 rounded-2xl border border-dashed border-white/15 bg-white/[0.03] p-4 text-center">
-              <p className="text-sm text-slate-300">¿Trabajas en la biblioteca y aún no tienes cuenta?</p>
-              <button type="button" onClick={() => go('request')} className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-white/15 active:scale-95"><UserPlus size={15} /> Solicitar acceso</button>
+              <p className="text-sm text-slate-300">¿Es tu primera vez? ¿Trabajas en la biblioteca y aún no tienes contraseña?</p>
+              <button type="button" onClick={() => go('request')} className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-white/15 active:scale-95"><UserPlus size={15} /> Crear mi cuenta</button>
             </div>
           </motion.form>
         )}
@@ -667,7 +667,7 @@ function StaffFlow() {
           <motion.form key="request" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.3, ease }}
             onSubmit={async e => { e.preventDefault(); setBusy(true); setError(''); const r = await requestCode(); setBusy(false); if (!r.ok) { setError(r.error); shake(); return } setWait(r.wait); go('verify') }}>
             <Stepper steps={steps} current={0} />
-            <Heading title="Solicitar acceso" lead="Crea tu cuenta de personal. Un administrador la revisará y te asignará el rol antes de que puedas entrar." />
+            <Heading title="Crear mi cuenta" lead="Confirma tu correo y crea tu contraseña. Si la administración ya te autorizó, entrarás al terminar; si no, tu solicitud quedará en revisión hasta que te asignen el rol." />
             <TextField label="Nombre completo" icon={UserRound} autoComplete="name" required autoFocus placeholder="Ej.: María López Ramos" value={name} onChange={v => { setName(v); setError('') }} />
             <TextField label="Correo personal" icon={Mail} type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required placeholder="tu.correo@gmail.com" value={email} onChange={v => { setEmail(v); setError('') }} />
             <fieldset className="mb-2">
@@ -682,7 +682,7 @@ function StaffFlow() {
                   </label>
                 ))}
               </div>
-              <p className="mt-2 text-[12px] text-slate-500">Es una sugerencia: el administrador decide el rol final.</p>
+              <p className="mt-2 text-[12px] text-slate-500">Es una sugerencia: el administrador decide el rol final. Si ya tienes un rol asignado, se mantiene.</p>
             </fieldset>
             <div className="min-h-[2rem]"><AnimatePresence>{error && <ErrorText>{error}</ErrorText>}</AnimatePresence></div>
             <PrimaryButton type="submit" busy={busy} disabled={!emailOk || name.trim().length < 3}>Verificar mi correo <ArrowRight size={18} /></PrimaryButton>
@@ -690,12 +690,13 @@ function StaffFlow() {
           </motion.form>
         )}
         {mode === 'verify' && <VerifyStep key="verify" email={address} purpose="register" initialWait={wait} resend={requestCode} onBack={() => go('request')} onVerified={c => { setCode(c); go('create') }} steps={steps} current={1} title="Confirma tu correo" />}
-        {mode === 'create' && <CreatePasswordStep key="create" steps={steps} current={2} title="Crea tu contraseña" lead="Con tu correo y esta contraseña entrarás cuando el administrador apruebe tu solicitud." submitLabel="Enviar solicitud"
+        {mode === 'create' && <CreatePasswordStep key="create" steps={steps} current={2} title="Crea tu contraseña" lead="Desde ahora entrarás con tu correo personal y esta contraseña." submitLabel="Crear mi cuenta"
           onSubmit={async pwd => {
             const r = await actions.staffRequest(address, code, name.trim(), role, pwd)
             if (!r.ok) { if (/código/i.test(r.error)) go('verify'); return r.error }
             setPassword(pwd)
             if (r.data.kind === 'status') showStatus(r.data)
+            else toast.success(`¡Bienvenido, ${r.data.user.name.split(' ')[0]}! Tu cuenta está lista.`)
             return null
           }} />}
         {mode === 'status' && status && <StatusScreen key="status" info={status} onBack={() => { setStatus(null); go('login') }} onRetry={password ? async () => { await login() } : undefined} />}

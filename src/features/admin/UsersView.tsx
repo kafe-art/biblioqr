@@ -110,7 +110,7 @@ export function UsersView() {
               onApprove={async role => { const r = await actions.approveRequest(u.id, role); if (r.ok) toast.success(`${u.name} ya puede entrar como ${STAFF_ROLES[role].label}. Le avisamos por correo.`); else toast.error(r.error) }}
               onReject={() => setConfirm({ title: `¿Rechazar la solicitud de ${u.name}?`, description: <>No podrá entrar a BiblioQR y le avisaremos por correo. Si fue un error, podrá enviar una nueva solicitud.</>, confirmLabel: 'Rechazar solicitud', danger: true, run: () => actions.rejectRequest(u.id), success: 'Solicitud rechazada.' })} />)}
           </AnimatePresence>
-          {!requests.length && <Card><EmptyState icon={Inbox} title="No hay solicitudes pendientes." description="Cuando alguien del personal pida acceso desde la pestaña «Personal → Solicitar acceso», aparecerá aquí para que lo apruebes." /></Card>}
+          {!requests.length && <Card><EmptyState icon={Inbox} title="No hay solicitudes pendientes." description="Cuando alguien del personal pida acceso desde «Personal → Crear mi cuenta», aparecerá aquí para que lo apruebes." /></Card>}
         </section>
       )}
 
