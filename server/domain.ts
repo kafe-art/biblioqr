@@ -52,7 +52,7 @@ export async function snapshot(user: Usuario) {
   const staff = user.rol !== 'student'
   const own = staff ? {} : { usuarioId: user.id }
   const [books, users, loans, reservations, fines, entries, incidencias, avisos] = await Promise.all([
-    db.libro.findMany({ include: catalogInclude }), db.usuario.findMany({ where: staff ? {} : { id: user.id } }),
+    db.libro.findMany({ include: catalogInclude }), db.usuario.findMany({ where: user.rol === 'admin' ? {} : staff ? { estadoAcceso: 'aprobado' } : { id: user.id } }),
     db.reservaDetalle.findMany({ where: { reserva: own, fechaLimiteDevol: { not: null } }, include: loanInclude }),
     db.reserva.findMany({ where: own, include: reservationInclude }), db.sancion.findMany({ where: own, include: fineInclude }),
     user.rol === 'admin' ? db.auditoria.findMany({ orderBy: { seq: 'desc' }, take: 1000 }) : [],

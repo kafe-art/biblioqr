@@ -1,6 +1,11 @@
 /** Modelo de dominio compartido por los tres roles. */
 
 export type Role = 'student' | 'librarian' | 'admin'
+export type AccessState = 'aprobado' | 'pendiente' | 'rechazado'
+export type StaffRole = Exclude<Role, 'student'>
+/** Result of any sign-in attempt: a session, or the status of a staff request that is not approved. */
+export type AuthOutcome = { kind: 'session'; user: User } | { kind: 'status'; status: AccessState; name: string; email: string; requestedAt: number | null }
+export type CodePurpose = 'login' | 'password' | 'register'
 
 export type Faculty =
   | 'Ingeniería'
@@ -58,6 +63,12 @@ export interface User {
   faculty: Faculty | ''
   career: string
   status: 'active' | 'blocked'
+  /** Staff access requests stay «pendiente» until an administrator approves them. */
+  access?: AccessState
+  requestedRole?: Role | null
+  requestedAt?: number | null
+  createdAt?: number
+  hasPassword?: boolean
   ip: string
   lastAccess: number
 }

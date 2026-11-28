@@ -128,17 +128,47 @@ test('login no revela cuentas, y el estado del estudiante oculta datos ajenos', 
   assert.equal((await request('/admin/audit', studentCookie, undefined, 'GET')).status, 403)
 })
 
-test('el OTP institucional abre sesión y se consume una sola vez', async () => {
-  const email = 'lector@alumnos.unp.edu.pe'
+const putCode = async (email: string, purpose: string) => {
   const otp = randomInt(100000,1000000).toString()
-  const codeHash = createHmac('sha256', env.JWT_SECRET).update('login:'+email+':'+otp).digest('hex')
-  await prisma.emailCode.create({ data: { email, purpose: 'login', codeHash, expiresAt: new Date(Date.now()+60000) } })
-  const session = await request('/auth/verify-otp','',{ email, otp })
+  const codeHash = createHmac('sha256', env.JWT_SECRET).update(purpose+':'+email+':'+otp).digest('hex')
+  await prisma.emailCode.create({ data: { email, purpose, codeHash, expiresAt: new Date(Date.now()+60000) } })
+  return otp
+}
+
+test('estudiante: código solo la primera vez y luego contraseña', async () => {
+  const email = 'lector@alumnos.unp.edu.pe'
+  const otp = await putCode(email, 'login')
+  assert.equal((await request('/auth/code/check','',{ email, otp, purpose: 'login' })).status,200)
+  assert.equal((await request('/auth/student/activate','',{ email, otp: '000000', password: 'clave-segura-1' })).status,400)
+  const session = await request('/auth/student/activate','',{ email, otp, password: 'clave-segura-1' })
   assert.equal(session.status,200)
   assert.equal(session.body.user.role,'student')
   assert.equal(session.body.user.passwordHash,undefined)
   assert.equal((await request('/me',session.cookie,undefined,'GET')).status,200)
-  assert.equal((await request('/auth/verify-otp','',{ email, otp })).status,400)
+  assert.equal((await request('/auth/student/activate','',{ email, otp, password: 'clave-segura-1' })).status,409)
+  assert.equal((await request('/auth/student/start','',{ email })).body.next,'password')
+  assert.equal((await request('/auth/login','',{ identifier: email, password: 'clave-segura-1' })).status,200)
+  assert.equal((await request('/auth/student/start','',{ email: 'alguien@gmail.com' })).status,400)
+})
+
+test('personal: solicitud pendiente hasta que el administrador la aprueba', async () => {
+  const email = 'nueva.bibliotecaria@example.test'
+  const otp = await putCode(email, 'register')
+  const pending = await request('/auth/staff/request','',{ email, otp, name: 'Nueva Bibliotecaria', role: 'librarian', password: 'clave-segura-2' })
+  assert.equal(pending.status,200)
+  assert.equal(pending.body.status,'pendiente')
+  assert.equal(pending.cookie, '')
+  const login = await request('/auth/login','',{ identifier: email, password: 'clave-segura-2' })
+  assert.equal(login.body.status,'pendiente'); assert.equal(login.body.user, undefined)
+  const requester = await prisma.usuario.findUniqueOrThrow({ where: { email } })
+  assert.equal((await request('/admin/requests/'+requester.id+'/approve',staffCookie,{ role: 'librarian' })).status,403)
+  const adminHash = await bcrypt.hash(password, 12)
+  await prisma.usuario.create({ data: { codigoUsuario: 'TEST-ADMIN', email: 'admin@example.test', nombres: 'Admin', rol: 'admin', passwordHash: adminHash } })
+  const admin = await request('/auth/login','',{ identifier: 'TEST-ADMIN', password })
+  assert.equal((await request('/admin/users/bulk',admin.cookie,{ ids: [userId], op: { type: 'role', role: 'student' } })).status,400)
+  assert.equal((await request('/admin/requests/'+requester.id+'/approve',admin.cookie,{ role: 'librarian' })).status,200)
+  const approved = await request('/auth/login','',{ identifier: email, password: 'clave-segura-2' })
+  assert.equal(approved.status,200); assert.equal(approved.body.user.role,'librarian')
 })
 
 test('mostrador, incidencia, sanción resuelta y aviso de lectura', async () => {

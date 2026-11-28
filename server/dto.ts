@@ -7,6 +7,7 @@ export const fineInclude = { incidencia: { include: { detalle: true } } } as con
 export const userDto = (u: Usuario) => ({
   id: String(u.id), code: u.codigoUsuario, name: [u.nombres,u.apellidos].filter(Boolean).join(' '), email: u.email,
   role: u.rol, status: u.activo ? 'active' : 'blocked', ip: u.ip, faculty: u.facultad, career: u.carrera, lastAccess: u.ultimoAcceso.getTime(),
+  access: u.estadoAcceso, requestedRole: u.rolSolicitado, requestedAt: u.solicitadoEn?.getTime() ?? null, createdAt: u.createdAt.getTime(), hasPassword: !!u.passwordHash,
 })
 export const copyDto = (c: Ejemplar) => ({ id: c.codigoInventario, inventoryId: String(c.id), status: c.estado, condition: c.condicion })
 export const bookDto = (b: Libro & { categoria: Categoria; ejemplares: Ejemplar[] }) => ({

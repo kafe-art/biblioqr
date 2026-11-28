@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { homeView } from '../lib/access'
 import { api } from '../lib/api'
 import { applyPolicy } from '../lib/rules'
-import type { AuditEntry, Book, BookFormat, Condition, Faculty, Fine, Loan, Pavilion, PickupMethod, Reservation, Result, Role, User } from '../lib/types'
+import type { AccessState, AuditEntry, AuthOutcome, Book, CodePurpose, StaffRole, BookFormat, Condition, Faculty, Fine, Loan, Pavilion, PickupMethod, Reservation, Result, Role, User } from '../lib/types'
 
 export interface State {
   users: User[]
@@ -48,7 +48,7 @@ export interface Receipt {
   at: number
 }
 
-export type UserBulkOp = { type: 'activate' } | { type: 'block' } | { type: 'reset' } | { type: 'role'; role: Role }
+export type UserBulkOp = { type: 'activate' } | { type: 'block' } | { type: 'reset' } | { type: 'role'; role: StaffRole }
 
 
 const emptyState: State = { users: [], books: [], loans: [], reservations: [], fines: [], incidencias: [], avisos: [], audit: [], wishlist: {}, sessionUserId: null, view: 'inicio', focusBookId: null }
@@ -77,14 +77,20 @@ export function createActions(get: () => State, set: (next: State) => void, onRe
     } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'No se pudo completar la operación.' } }
   }
   const nothing = () => undefined
-  /** Opens the session returned by any sign-in endpoint and loads the user's data. */
-  const signIn = async (path: string, body: Record<string, string>): Promise<Result<User>> => {
+  const fail = (error: unknown, fallback: string) => ({ ok: false as const, error: error instanceof Error ? error.message : fallback })
+  /** Calls any sign-in endpoint: opens the session, or reports the status of a pending staff request. */
+  const signIn = async (path: string, body: Record<string, string>): Promise<Result<AuthOutcome>> => {
     try {
-      const { user } = await api<{user: User}>(path, { method: 'POST', body })
+      const response = await api<{ user?: User; status?: AccessState; name?: string; email?: string; requestedAt?: number | null }>(path, { method: 'POST', body })
+      if (!response.user) return { ok: true, data: { kind: 'status', status: response.status ?? 'pendiente', name: response.name ?? '', email: response.email ?? '', requestedAt: response.requestedAt ?? null } }
+      const user = response.user
       set({ ...emptyState, users: [user], sessionUserId: user.id, view: homeView(user.role) })
       try { await refresh() } catch { toast.error('Sesión iniciada; no se pudieron cargar los datos. Recarga la página.') }
-      return { ok: true, data: user }
-    } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'No se pudo iniciar sesión.' } }
+      return { ok: true, data: { kind: 'session', user } }
+    } catch (error) { return fail(error, 'No se pudo iniciar sesión.') }
+  }
+  const post = async <T,>(path: string, body: unknown, fallback: string): Promise<Result<T>> => {
+    try { return { ok: true, data: await api<T>(path, { method: 'POST', body }) } } catch (error) { return fail(error, fallback) }
   }
   return {
     refresh,
@@ -95,13 +101,15 @@ export function createActions(get: () => State, set: (next: State) => void, onRe
         try { await refresh() } catch (error) { if (user.role !== 'librarian') throw error; toast.error('No se pudieron actualizar los datos.') }
       } catch { set({ ...emptyState }) }
     },
-    login(identifier: string, password: string) { return signIn('/auth/login', { identifier, password }) },
-    verifyOtp(email: string, otp: string) { return signIn('/auth/verify-otp', { email, otp }) },
-    setStaffPassword(email: string, otp: string, password: string) { return signIn('/auth/staff/password', { email, otp, password }) },
-    async requestCode(kind: 'student' | 'staff', email: string): Promise<Result<{ resendInSeconds: number }>> {
-      try { return { ok: true, data: await api<{ resendInSeconds: number }>(kind === 'student' ? '/auth/send-otp' : '/auth/staff/send-code', { method: 'POST', body: { email } }) } }
-      catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'No se pudo enviar el código.' } }
-    },
+    login: (identifier: string, password: string) => signIn('/auth/login', { identifier, password }),
+    /** Student: «password» when the account is active, «code» when the first-time code was sent. */
+    studentStart: (email: string) => post<{ next: 'password' | 'code'; resendInSeconds?: number }>('/auth/student/start', { email }, 'No se pudo continuar.'),
+    studentActivate: (email: string, otp: string, password: string) => signIn('/auth/student/activate', { email, otp, password }),
+    checkCode: (email: string, purpose: CodePurpose, otp: string) => post<{ ok: true }>('/auth/code/check', { email, purpose, otp }, 'No se pudo validar el código.'),
+    sendPasswordCode: (email: string) => post<{ resendInSeconds: number }>('/auth/password/send-code', { email }, 'No se pudo enviar el código.'),
+    resetPassword: (email: string, otp: string, password: string) => signIn('/auth/password/reset', { email, otp, password }),
+    staffRequestStart: (email: string, name: string, role: StaffRole) => post<{ resendInSeconds: number }>('/auth/staff/request/start', { email, name, role }, 'No se pudo enviar el código.'),
+    staffRequest: (email: string, otp: string, name: string, role: StaffRole, password: string) => signIn('/auth/staff/request', { email, otp, name, role, password }),
     async logout() {
       try { await api('/auth/logout', { method: 'POST', body: {} }); set({ ...emptyState }) }
       catch (error) { toast.error(error instanceof Error ? error.message : 'No se pudo cerrar sesión.') }
@@ -135,7 +143,8 @@ export function createActions(get: () => State, set: (next: State) => void, onRe
     payFine: (id: string) => mutate('/fines/'+encodeURIComponent(id)+'/pay', 'POST', {}, nothing),
     waiveFine: (id: string) => mutate('/fines/'+encodeURIComponent(id)+'/waive', 'POST', {}, nothing),
     bulkUsers: (ids: string[], op: UserBulkOp) => mutate<number>('/admin/users/bulk', 'POST', { ids, op }, r => r.count),
-    grantAccess: (email: string, name: string, role: Role) => mutate<User>('/admin/users', 'POST', { email, name, role }, r => r.user),
+    approveRequest: (id: string, role: StaffRole) => mutate<User>('/admin/requests/'+encodeURIComponent(id)+'/approve', 'POST', { role }, r => r.user),
+    rejectRequest: (id: string) => mutate<User>('/admin/requests/'+encodeURIComponent(id)+'/reject', 'POST', {}, r => r.user),
     saveBook: (input: BookInput, id?: string) => mutate<Book>('/admin/books'+(id ? '/'+encodeURIComponent(id) : ''), id ? 'PUT' : 'POST', input, r => r.book),
     importBooks: (books: BookInput[]) => mutate<{created: number; skipped: number}>('/admin/books/import', 'POST', { books }, r => r),
     deleteBook: (id: string) => mutate('/admin/books/'+encodeURIComponent(id), 'DELETE', {}, nothing),

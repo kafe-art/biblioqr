@@ -18,7 +18,7 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     const payload = jwt.verify(req.cookies?.session ?? '', env.JWT_SECRET, { algorithms: ['HS256'], issuer: 'biblioqr', audience: 'biblioqr-web' })
     if (typeof payload === 'string' || !payload.sub) throw new Error('JWT inválido')
     const user = await db.usuario.findUnique({ where: { id: BigInt(payload.sub) } })
-    if (!user || !user.activo) { next(new HttpError(401, 'Sesión inválida o cuenta bloqueada.')); return }
+    if (!user || !user.activo || user.estadoAcceso !== 'aprobado') { next(new HttpError(401, 'Sesión inválida o cuenta bloqueada.')); return }
     req.user = user
     next()
   } catch { next(new HttpError(401, 'Inicia sesión para continuar.')) }

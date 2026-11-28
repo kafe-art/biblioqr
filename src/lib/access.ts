@@ -23,15 +23,16 @@ export const NAV: Record<Role, NavItem[]> = {
     { id: 'casillero', label: 'Mi casillero', icon: Library, permission: 'loan:renew' },
   ],
   librarian: [
-    { id: 'hoy', label: 'Hoy', icon: LayoutDashboard, permission: 'circulation:write' },
-    { id: 'circulacion', label: 'Circulación', icon: ScanLine, permission: 'circulation:write' },
+    { id: 'hoy', label: 'Inicio', icon: LayoutDashboard, permission: 'circulation:write' },
+    { id: 'circulacion', label: 'Prestar y devolver', icon: ScanLine, permission: 'circulation:write' },
     { id: 'reservas', label: 'Reservas', icon: KanbanSquare, permission: 'reservation:manage' },
-    { id: 'mapa', label: 'Ubicación', icon: Map, permission: 'inventory:locate' },
+    { id: 'libros', label: 'Libros', icon: BookCopy, permission: 'catalog:write' },
+    { id: 'mapa', label: 'Dónde está cada libro', icon: Map, permission: 'inventory:locate' },
   ],
   admin: [
     { id: 'analitica', label: 'Analítica', icon: BarChart3, permission: 'analytics:read' },
     { id: 'usuarios', label: 'Usuarios', icon: Users, permission: 'user:manage' },
-    { id: 'catalogo', label: 'Catálogo', icon: BookCopy, permission: 'catalog:write' },
+    { id: 'catalogo', label: 'Libros', icon: BookCopy, permission: 'catalog:write' },
     { id: 'auditoria', label: 'Auditoría', icon: ScrollText, permission: 'audit:read' },
   ],
 }

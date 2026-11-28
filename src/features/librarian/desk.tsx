@@ -13,9 +13,12 @@ export type ScanMode = 'loan' | 'return' | 'reservation'
 export const isTicketToken = (code: string) => /^[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}$/.test(code)
 export type ReservationGroup = 'pending' | 'ready' | 'closed'
 export const modes = [
-  { value: 'loan', label: 'Préstamo', short: 'Prestar', key: 'F1' },
-  { value: 'return', label: 'Devolución', short: 'Devolver', key: 'F2' },
-  { value: 'reservation', label: 'Entrega de reserva', short: 'Entregar', key: 'F3' },
+  { value: 'loan', label: 'Prestar libro', short: 'Prestar', key: 'F1', description: 'Un estudiante se lleva un libro en este momento.',
+    steps: ['Escanea o escribe el carnet del estudiante y pulsa Enter.', 'Escanea el código de barras del libro.', 'Entrega el libro: la fecha de devolución aparece a la derecha.'] },
+  { value: 'return', label: 'Recibir devolución', short: 'Devolver', key: 'F2', description: 'Un estudiante trae de vuelta un libro.',
+    steps: ['Escanea el código de barras del libro que te entregan.', 'Si llegó tarde, el sistema calcula la multa automáticamente.', 'Deja el libro en el carrito para ponerlo en su estante.'] },
+  { value: 'reservation', label: 'Entregar reserva', short: 'Entregar', key: 'F3', description: 'Un estudiante viene a recoger lo que reservó.',
+    steps: ['Pide al estudiante que muestre el QR de su ticket.', 'Escanéalo con la cámara o con la pistola lectora.', 'Entrega los libros que aparecen en pantalla.'] },
 ] as const
 export interface DeskRequest { mode?: ScanMode; group?: ReservationGroup; reservationId?: string }
 export const DeskContext = createContext({ request: {} as DeskRequest, go: (_view: string, _request?: DeskRequest, _book?: string) => {} })

@@ -15,7 +15,7 @@ export type Permission =
 
 export const PERMISSIONS: Record<Role, Permission[]> = {
   student: ['catalog:read', 'reservation:create', 'loan:renew'],
-  librarian: ['catalog:read', 'circulation:write', 'reservation:manage', 'inventory:locate'],
+  librarian: ['catalog:read', 'circulation:write', 'reservation:manage', 'inventory:locate', 'catalog:write'],
   admin: ['catalog:read', 'analytics:read', 'user:manage', 'catalog:write', 'fine:waive', 'audit:read'],
 }
 

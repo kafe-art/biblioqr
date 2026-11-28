@@ -26,7 +26,7 @@ import { CommandBar } from './CommandBar'
  *  permiso de la vista antes de renderizarla. */
 const VIEWS: Record<Role, Record<string, ComponentType>> = {
   student: { inicio: HomeView, casillero: LockerView },
-  librarian: { hoy: TodayView, circulacion: CirculationView, reservas: ReservationsView, mapa: LibraryMapView },
+  librarian: { hoy: TodayView, circulacion: CirculationView, reservas: ReservationsView, libros: CatalogView, mapa: LibraryMapView },
   admin: { analitica: AnalyticsView, usuarios: UsersView, catalogo: CatalogView, auditoria: AuditView },
 }
 
@@ -70,7 +70,7 @@ export function AppShell({ user }: { user: User }) {
     const shortcut = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLElement && event.target.closest('textarea, select, [role="dialog"]')) return
       const mode = modes.find(m => m.key === event.key)
-      const page = event.altKey && /^[1-4]$/.test(event.key) ? NAV.librarian[Number(event.key) - 1] : null
+      const page = event.altKey && /^[1-5]$/.test(event.key) ? NAV.librarian[Number(event.key) - 1] : null
       if (!mode && !page) return
       event.preventDefault()
       if (mode) go('circulacion', { mode: mode.value })

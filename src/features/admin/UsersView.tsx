@@ -1,38 +1,227 @@
-import { useState, type FormEvent } from 'react'
-import { UserPlus } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { BookOpenCheck, Check, Clock, GraduationCap, Inbox, KeyRound, Lock, LockOpen, Search, ShieldCheck, UserCheck, UserX, Users, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge, Button, Card, Field, SectionTitle, inputCls } from '../../components/ui/primitives'
-import { ROLE_LABEL } from '../../lib/access'
+import { Dialog } from '../../components/ui/overlays'
+import { Avatar, Badge, Button, Card, EmptyState, Segmented, cn, inputCls } from '../../components/ui/primitives'
 import { money } from '../../lib/rules'
-import { fmtDateTime } from '../../lib/format'
-import type { Role } from '../../lib/types'
+import type { Result, StaffRole, User } from '../../lib/types'
 import { useLibrary, type UserBulkOp } from '../../store/library'
 
+type Tab = 'requests' | 'staff' | 'students'
+type Filter = 'all' | 'active' | 'blocked'
+
+const STAFF_ROLES: Record<StaffRole, { label: string; description: string; icon: LucideIcon }> = {
+  librarian: { label: 'Bibliotecario', description: 'Atiende préstamos, devoluciones y reservas, y gestiona los libros.', icon: BookOpenCheck },
+  admin: { label: 'Administrador', description: 'Control total: usuarios, catálogo, reportes y auditoría.', icon: ShieldCheck },
+}
+
+const ago = (ts?: number | null) => {
+  if (!ts) return 'nunca'
+  const minutes = Math.round((Date.now() - ts) / 60000)
+  if (minutes < 1) return 'hace un momento'
+  if (minutes < 60) return `hace ${minutes} min`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `hace ${hours} h`
+  const days = Math.round(hours / 24)
+  return days === 1 ? 'ayer' : `hace ${days} días`
+}
+
+interface Confirm { title: string; description: ReactNode; confirmLabel: string; danger?: boolean; run: () => Promise<Result<unknown>>; success: string }
+
 export function UsersView() {
-  const { users, actions, fines } = useLibrary()
+  const { users, user: me, loans, fines, actions } = useLibrary()
+  const requests = users.filter(u => u.access === 'pendiente').sort((a, b) => (a.requestedAt ?? 0) - (b.requestedAt ?? 0))
+  const approved = users.filter(u => (u.access ?? 'aprobado') === 'aprobado')
+  const staff = approved.filter(u => u.role !== 'student')
+  const students = approved.filter(u => u.role === 'student')
+  const blocked = approved.filter(u => u.status === 'blocked')
+  const [tab, setTab] = useState<Tab>(requests.length ? 'requests' : 'staff')
+  const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState<string[]>([])
-  const [role, setRole] = useState<Role>('student')
-  const visible = users.filter((u) => `${u.name} ${u.email} ${u.code}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
-  const all = visible.length > 0 && visible.every((u) => selected.includes(u.id))
-  const [grant, setGrant] = useState({ email: '', name: '', role: 'librarian' as Role })
-  const [granting, setGranting] = useState(false)
-  const submitGrant = async (event: FormEvent) => {
-    event.preventDefault()
-    setGranting(true)
-    const result = await actions.grantAccess(grant.email.trim(), grant.name.trim(), grant.role)
-    setGranting(false)
-    if (!result.ok) { toast.error(result.error); return }
-    toast.success(grant.role === 'student' ? `Acceso registrado para ${result.data.email}` : `Acceso otorgado a ${result.data.email}. Debe crear su contraseña desde «Personal → ¿Primera vez?».`)
-    setGrant({ email: '', name: '', role: grant.role })
+  const [confirm, setConfirm] = useState<Confirm | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const run = async (c: Confirm) => {
+    setBusy(true)
+    const r = await c.run()
+    setBusy(false)
+    if (!r.ok) { toast.error(r.error); return }
+    toast.success(c.success); setConfirm(null)
   }
-  const apply = async (op: UserBulkOp) => { const result = await actions.bulkUsers(selected, op); if (!result.ok) toast.error(result.error); else { toast.success(`Acción aplicada a ${result.data} usuario(s)`); setSelected([]) } }
-  return <div className="space-y-5"><SectionTitle title="Gestión de usuarios" hint={`${users.length} cuentas · ${selected.length} seleccionadas`} /><Card className="p-4"><form onSubmit={submitGrant} className="flex flex-wrap items-end gap-3"><div className="w-full"><p className="flex items-center gap-2 font-semibold"><UserPlus size={17} /> Dar acceso</p><p className="mt-0.5 text-sm text-muted">El personal entra con su correo personal y crea su contraseña con un código enviado a ese correo. Los estudiantes entran solos con su correo institucional.</p></div><div className="min-w-[220px] flex-[2]"><Field label="Correo">{(id) => <input id={id} type="email" required className={inputCls} placeholder="persona@gmail.com" value={grant.email} onChange={(e) => setGrant({ ...grant, email: e.target.value })} />}</Field></div><div className="min-w-[180px] flex-[1.5]"><Field label="Nombre (opcional)">{(id) => <input id={id} className={inputCls} value={grant.name} onChange={(e) => setGrant({ ...grant, name: e.target.value })} />}</Field></div><div className="min-w-[160px] flex-1"><Field label="Rol">{(id) => <select id={id} className={inputCls} value={grant.role} onChange={(e) => setGrant({ ...grant, role: e.target.value as Role })}>{(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>}</Field></div><Button type="submit" disabled={granting}>Dar acceso</Button></form></Card><Field label="Buscar por nombre, correo o carnet">{(id) => <input id={id} type="search" className={inputCls} value={query} onChange={(e) => setQuery(e.target.value)} />}</Field>
-    <Card className="flex flex-wrap items-end gap-3 p-4"><Button disabled={!selected.length} onClick={() => apply({ type: 'activate' })}>Reactivar</Button><Button variant="danger" disabled={!selected.length} onClick={() => apply({ type: 'block' })}>Bloquear</Button><Button variant="secondary" disabled={!selected.length} onClick={() => apply({ type: 'reset' })}>Restablecer contraseña</Button><Field label="Nuevo rol">{(id) => <select id={id} className={inputCls} value={role} onChange={(e) => setRole(e.target.value as Role)}>{(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>}</Field><Button variant="secondary" disabled={!selected.length} onClick={() => apply({ type: 'role', role })}>Cambiar rol</Button></Card>
-    <Card className="overflow-x-auto"><table className="w-full text-left text-sm"><caption className="sr-only">Cuentas institucionales y selección para acciones masivas</caption><thead className="bg-surface-2"><tr><th className="p-3"><input type="checkbox" aria-label="Seleccionar todas las cuentas visibles" checked={all} onChange={() => setSelected(all ? selected.filter((id) => !visible.some((u) => u.id === id)) : [...new Set([...selected, ...visible.map((u) => u.id)])])} /></th>{['Usuario', 'Carnet', 'Rol', 'Estado', 'Último acceso'].map((h) => <th scope="col" key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{visible.map((u) => <tr key={u.id} className="border-t border-line"><td className="p-3"><input type="checkbox" aria-label={`Seleccionar a ${u.name}`} checked={selected.includes(u.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, u.id] : selected.filter((id) => id !== u.id))} /></td><td className="p-3">{u.name}<p className="text-xs text-muted">{u.email}</p></td><td className="p-3">{u.code}</td><td className="p-3">{ROLE_LABEL[u.role]}</td><td className="p-3"><Badge tone={u.status === 'active' ? 'ok' : 'bad'}>{u.status === 'active' ? 'Activa' : 'Bloqueada'}</Badge></td><td className="p-3">{fmtDateTime(u.lastAccess)}</td></tr>)}</tbody></table>{!visible.length && <p className="p-5 text-muted">No se encontraron usuarios.</p>}</Card>
-    <section><SectionTitle title="Sanciones pendientes" />{fines.filter(f => f.status === 'pending').map(f =>
-      <Card key={f.id} className="mb-2 flex items-center justify-between p-4"><span>{users.find(u => u.id === f.userId)?.name} · {money(f.amount)}</span>
-        <Button variant="secondary" onClick={async () => { const r = await actions.waiveFine(f.id); r.ok ? toast.success('Sanción condonada') : toast.error(r.error) }}>Condonar</Button>
-      </Card>)}{!fines.some(f => f.status === 'pending') && <p>Sin sanciones pendientes.</p>}</section>
-  </div>
+  const bulk = (u: User, op: UserBulkOp) => actions.bulkUsers([u.id], op)
+  const term = query.trim().toLocaleLowerCase()
+  const list = (tab === 'staff' ? staff : students)
+    .filter(u => filter === 'all' || (filter === 'active' ? u.status === 'active' : u.status === 'blocked'))
+    .filter(u => !term || `${u.name} ${u.email} ${u.code}`.toLocaleLowerCase().includes(term))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+  const pendingFines = fines.filter(f => f.status === 'pending')
+
+  const tiles: { label: string; value: number; hint: string; icon: LucideIcon; tone: string; onClick: () => void }[] = [
+    { label: 'Solicitudes', value: requests.length, hint: requests.length ? 'esperan tu aprobación' : 'nada pendiente', icon: Inbox, tone: requests.length ? 'text-warn bg-warn/12' : 'text-muted bg-surface-2', onClick: () => setTab('requests') },
+    { label: 'Personal', value: staff.length, hint: `${staff.filter(u => u.role === 'admin').length} administradores`, icon: Users, tone: 'text-accent bg-accent/10', onClick: () => { setTab('staff'); setFilter('all') } },
+    { label: 'Estudiantes', value: students.length, hint: 'con cuenta activada', icon: GraduationCap, tone: 'text-ok bg-ok/10', onClick: () => { setTab('students'); setFilter('all') } },
+    { label: 'Sin acceso', value: blocked.length, hint: 'cuentas bloqueadas', icon: Lock, tone: blocked.length ? 'text-bad bg-bad/10' : 'text-muted bg-surface-2', onClick: () => { setTab(blocked.some(u => u.role === 'student') && !blocked.some(u => u.role !== 'student') ? 'students' : 'staff'); setFilter('blocked') } },
+  ]
+
+  return (
+    <div className="space-y-8">
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight">Usuarios y accesos</h1>
+        <p className="mt-1 text-sm text-muted">Aprueba las solicitudes del personal, asigna roles y controla quién puede entrar a BiblioQR.</p>
+      </header>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tiles.map(t => (
+          <motion.button key={t.label} type="button" onClick={t.onClick} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
+            className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left shadow-card transition-colors hover:border-line-strong">
+            <span className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-xl', t.tone)}><t.icon size={20} aria-hidden /></span>
+            <span className="min-w-0">
+              <span className="tabular block text-2xl font-semibold tracking-tight">{t.value}</span>
+              <span className="block truncate text-xs text-muted"><b className="font-medium text-fg">{t.label}</b> · {t.hint}</span>
+            </span>
+          </motion.button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented value={tab} onChange={v => { setTab(v); setFilter('all') }} label="Sección de usuarios" options={[
+          { value: 'requests', label: `Solicitudes${requests.length ? ` (${requests.length})` : ''}`, icon: Inbox },
+          { value: 'staff', label: 'Personal', icon: Users },
+          { value: 'students', label: 'Estudiantes', icon: GraduationCap },
+        ]} />
+        {tab !== 'requests' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented value={filter} onChange={setFilter} label="Filtrar por estado" options={[{ value: 'all', label: 'Todos' }, { value: 'active', label: 'Con acceso' }, { value: 'blocked', label: 'Bloqueados' }]} />
+            <label className="relative">
+              <span className="sr-only">Buscar por nombre, correo o código</span>
+              <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+              <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar nombre o correo" className={cn(inputCls, 'w-60 pl-9')} />
+            </label>
+          </div>
+        )}
+      </div>
+
+      {tab === 'requests' && (
+        <section aria-label="Solicitudes de acceso" className="space-y-3">
+          <p className="text-sm text-muted">Estas personas confirmaron su correo y crearon su contraseña. No pueden entrar hasta que apruebes su solicitud y elijas su rol.</p>
+          <AnimatePresence initial={false}>
+            {requests.map(u => <RequestCard key={u.id} user={u}
+              onApprove={async role => { const r = await actions.approveRequest(u.id, role); if (r.ok) toast.success(`${u.name} ya puede entrar como ${STAFF_ROLES[role].label}. Le avisamos por correo.`); else toast.error(r.error) }}
+              onReject={() => setConfirm({ title: `¿Rechazar la solicitud de ${u.name}?`, description: <>No podrá entrar a BiblioQR y le avisaremos por correo. Si fue un error, podrá enviar una nueva solicitud.</>, confirmLabel: 'Rechazar solicitud', danger: true, run: () => actions.rejectRequest(u.id), success: 'Solicitud rechazada.' })} />)}
+          </AnimatePresence>
+          {!requests.length && <Card><EmptyState icon={Inbox} title="No hay solicitudes pendientes." description="Cuando alguien del personal pida acceso desde la pestaña «Personal → Solicitar acceso», aparecerá aquí para que lo apruebes." /></Card>}
+        </section>
+      )}
+
+      {tab !== 'requests' && (
+        <section aria-label={tab === 'staff' ? 'Personal' : 'Estudiantes'} className="space-y-2">
+          <AnimatePresence initial={false}>
+            {list.map(u => {
+              const self = u.id === me?.id
+              const activeLoans = loans.filter(l => l.userId === u.id && !l.returnedAt).length
+              const owed = fines.filter(f => f.userId === u.id && f.status === 'pending').reduce((sum, f) => sum + f.amount, 0)
+              const blockedNow = u.status === 'blocked'
+              return (
+                <motion.div key={u.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+                  <Card className={cn('flex flex-wrap items-center gap-4 p-4', blockedNow && 'opacity-80')}>
+                    <Avatar name={u.name} size={42} />
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-2 font-medium">{u.name}{self && <Badge tone="primary">Tú</Badge>}
+                        {u.role !== 'student' && <Badge tone={u.role === 'admin' ? 'primary' : 'neutral'}>{STAFF_ROLES[u.role].label}</Badge>}
+                        <Badge tone={blockedNow ? 'bad' : 'ok'} dot>{blockedNow ? 'Sin acceso' : 'Con acceso'}</Badge></p>
+                      <p className="truncate text-sm text-muted">{u.email}</p>
+                      <p className="mt-0.5 text-xs text-muted">Último ingreso {ago(u.lastAccess)}{u.role === 'student' && <> · {activeLoans} préstamo{activeLoans === 1 ? '' : 's'} activo{activeLoans === 1 ? '' : 's'}{owed > 0 && <span className="text-bad"> · debe {money(owed)}</span>}</>}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {u.role !== 'student' && !self && (
+                        <Button size="sm" variant="secondary" onClick={() => {
+                          const next: StaffRole = u.role === 'admin' ? 'librarian' : 'admin'
+                          setConfirm({ title: `¿Cambiar a ${u.name} a ${STAFF_ROLES[next].label}?`, description: <>{STAFF_ROLES[next].description} El cambio se aplica en su próximo ingreso.</>, confirmLabel: `Sí, hacerlo ${STAFF_ROLES[next].label}`, run: () => bulk(u, { type: 'role', role: next }), success: `${u.name} ahora es ${STAFF_ROLES[next].label}.` })
+                        }}>{u.role === 'admin' ? <BookOpenCheck size={15} /> : <ShieldCheck size={15} />}Hacer {u.role === 'admin' ? 'bibliotecario' : 'administrador'}</Button>
+                      )}
+                      <Button size="sm" variant="ghost" title="La persona deberá crear una nueva contraseña con un código enviado a su correo." onClick={() => setConfirm({ title: `¿Pedir a ${u.name} una nueva contraseña?`, description: <>Su contraseña actual dejará de funcionar. Para volver a entrar deberá usar «¿Olvidaste tu contraseña?» y recibirá un código en <b>{u.email}</b>.</>, confirmLabel: 'Sí, pedir nueva contraseña', run: () => bulk(u, { type: 'reset' }), success: 'Listo. Deberá crear una nueva contraseña al ingresar.' })}><KeyRound size={15} />Nueva contraseña</Button>
+                      {!self && (blockedNow
+                        ? <Button size="sm" variant="secondary" onClick={() => setConfirm({ title: `¿Devolver el acceso a ${u.name}?`, description: 'Podrá volver a entrar a BiblioQR con su correo y contraseña.', confirmLabel: 'Devolver acceso', run: () => bulk(u, { type: 'activate' }), success: `${u.name} vuelve a tener acceso.` })}><LockOpen size={15} />Devolver acceso</Button>
+                        : <Button size="sm" variant="danger" onClick={() => setConfirm({ title: `¿Quitar el acceso a ${u.name}?`, description: <>Se cerrará su sesión y no podrá entrar hasta que le devuelvas el acceso. Su historial de préstamos se conserva.</>, confirmLabel: 'Quitar acceso', danger: true, run: () => bulk(u, { type: 'block' }), success: `${u.name} ya no puede entrar.` })}><Lock size={15} />Quitar acceso</Button>)}
+                    </div>
+                  </Card>
+                </motion.div>
+              )
+            })}
+          </AnimatePresence>
+          {!list.length && <Card><EmptyState icon={tab === 'staff' ? Users : GraduationCap} title={term || filter !== 'all' ? 'Nadie coincide con la búsqueda.' : tab === 'staff' ? 'Aún no hay personal.' : 'Aún no hay estudiantes.'}
+            description={tab === 'staff' ? 'El personal se une pidiendo acceso desde la pantalla de inicio; tú lo apruebas en «Solicitudes».' : 'Los estudiantes se registran solos con su correo institucional.'} /></Card>}
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <div><h2 className="text-lg font-semibold">Multas por cobrar</h2><p className="text-sm text-muted">Puedes perdonar una multa si hubo un error o una justificación válida. El cobro lo registra el bibliotecario en el mostrador.</p></div>
+        {pendingFines.map(f => {
+          const owner = users.find(u => u.id === f.userId)
+          return (
+            <Card key={f.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <span className="flex items-center gap-3">{owner && <Avatar name={owner.name} size={34} />}<span><b className="font-medium">{owner?.name ?? 'Usuario'}</b><span className="block text-xs text-muted">{f.days} día{f.days === 1 ? '' : 's'} de atraso</span></span></span>
+              <span className="flex items-center gap-3"><span className="tabular font-semibold text-bad">{money(f.amount)}</span>
+                <Button size="sm" variant="secondary" onClick={() => setConfirm({ title: `¿Perdonar la multa de ${owner?.name ?? 'este usuario'}?`, description: `Se anulará la deuda de ${money(f.amount)} y quedará registrado en la auditoría.`, confirmLabel: 'Perdonar multa', run: () => actions.waiveFine(f.id), success: 'Multa perdonada.' })}>Perdonar multa</Button></span>
+            </Card>
+          )
+        })}
+        {!pendingFines.length && <p className="flex items-center gap-2 text-sm text-muted"><Check size={16} className="text-ok" /> No hay multas pendientes.</p>}
+      </section>
+
+      <Dialog open={!!confirm} onOpenChange={open => { if (!open && !busy) setConfirm(null) }} title={confirm?.title ?? ''}>
+        {confirm && <div className="space-y-5">
+          <p className="text-sm text-muted">{confirm.description}</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirm(null)}>Cancelar</Button>
+            <Button variant={confirm.danger ? 'danger' : 'primary'} disabled={busy} onClick={() => run(confirm)}>{confirm.confirmLabel}</Button>
+          </div>
+        </div>}
+      </Dialog>
+    </div>
+  )
+
+}
+
+function RequestCard({ user, onApprove, onReject }: { user: User; onApprove: (role: StaffRole) => Promise<void>; onReject: () => void }) {
+  const [role, setRole] = useState<StaffRole>(user.requestedRole === 'admin' ? 'admin' : 'librarian')
+  const [busy, setBusy] = useState(false)
+  const requested = user.requestedRole && user.requestedRole !== 'student' ? STAFF_ROLES[user.requestedRole].label : null
+  const roles = useMemo(() => Object.entries(STAFF_ROLES) as [StaffRole, typeof STAFF_ROLES[StaffRole]][], [])
+  return (
+    <motion.div layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 40, transition: { duration: 0.25 } }}>
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center gap-4 border-b border-line bg-warn/5 p-4">
+          <Avatar name={user.name} size={46} />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{user.name}</p>
+            <p className="truncate text-sm text-muted">{user.email}</p>
+          </div>
+          <div className="text-right text-xs text-muted">
+            <Badge tone="warn"><Clock size={12} aria-hidden /> Pendiente</Badge>
+            <p className="mt-1">Enviada {ago(user.requestedAt)}{requested && <> · pidió ser <b className="text-fg">{requested}</b></>}</p>
+          </div>
+        </div>
+        <div className="space-y-4 p-4">
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium">¿Qué rol le das?</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {roles.map(([value, r]) => (
+                <label key={value} className={cn('flex cursor-pointer gap-3 rounded-xl border p-3 transition-colors', role === value ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-line hover:border-line-strong')}>
+                  <input type="radio" name={`role-${user.id}`} className="sr-only" checked={role === value} onChange={() => setRole(value)} />
+                  <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg', role === value ? 'bg-primary text-white' : 'bg-surface-2 text-muted')}><r.icon size={18} aria-hidden /></span>
+                  <span><span className="block text-sm font-semibold">{r.label}</span><span className="block text-xs text-muted">{r.description}</span></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" disabled={busy} onClick={onReject}><UserX size={16} />Rechazar</Button>
+            <Button disabled={busy} onClick={async () => { setBusy(true); await onApprove(role); setBusy(false) }}><UserCheck size={16} />Aprobar como {STAFF_ROLES[role].label}</Button>
+          </div>
+        </div>
+      </Card>
+    </motion.div>
+  )
 }

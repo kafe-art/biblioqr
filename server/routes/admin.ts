@@ -1,8 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { actor, requireAuth, requirePermission } from '../auth'
-import { env } from '../env'
-import { codeFromEmail, isStudentEmail, nameFromEmail } from './auth'
+import { sendAccessDecisionNotice } from '../mail'
 import { db, transaction, type Tx } from '../db'
 import { auditDto, bookDto, copyDto, userDto, catalogInclude } from '../dto'
 import { audit } from '../domain'
@@ -10,7 +9,7 @@ import { emptyBody, fail, dbId, idSchema, paramId, route } from '../http'
 
 export const adminRoutes = Router()
 adminRoutes.use(requireAuth)
-const roleSchema = z.enum(['student', 'librarian', 'admin'])
+const staffRole = z.enum(['librarian', 'admin'])
 const faculty = z.enum(['Ingeniería', 'Humanidades', 'Ciencias', 'Ciencias de la Salud', 'Ciencias Empresariales'])
 const bookSchema = z.object({
   isbn: z.string().trim().min(1).max(20), title: z.string().trim().min(1).max(255), author: z.string().trim().min(1).max(255),
@@ -34,30 +33,44 @@ async function saveBook(tx: Tx, input: z.infer<typeof bookSchema>, id?: bigint) 
     ejemplares: { create: Array.from({ length: input.format === 'digital' ? 0 : input.copies }, () => ({ ubicacion: input.pavilion })) } }, include: catalogInclude })
 }
 adminRoutes.get('/admin/users', requirePermission('user:manage'), route(async (_req, res) => res.json({ users: (await db.usuario.findMany()).map(userDto) })))
-// Grants access: staff sign in with their personal email (and create their password
-// with an emailed code); students must use the institutional domain.
-adminRoutes.post('/admin/users', requirePermission('user:manage'), route(async (req, res) => {
-  const input = z.object({ email: z.string().trim().toLowerCase().email().max(254), name: z.string().trim().max(100).default(''), role: roleSchema }).strict().parse(req.body)
-  if (input.role === 'student' && !isStudentEmail(input.email)) return fail(400, `Los estudiantes deben usar su correo institucional (@${env.STUDENT_EMAIL_DOMAIN}).`)
+
+// Access requests: staff create their account (email verified + password) and wait here.
+adminRoutes.post('/admin/requests/:id/approve', requirePermission('user:manage'), route(async (req, res) => {
+  const id = paramId(req); const { role } = z.object({ role: staffRole }).strict().parse(req.body)
   const user = await transaction(async tx => {
-    const existing = await tx.usuario.findUnique({ where: { email: input.email } })
-    const user = existing
-      ? await tx.usuario.update({ where: { id: existing.id }, data: { rol: input.role, activo: true, ...(input.name ? { nombres: input.name } : {}) } })
-      : await tx.usuario.create({ data: { email: input.email, nombres: input.name || nameFromEmail(input.email), rol: input.role, codigoUsuario: await codeFromEmail(tx, input.email, input.role === 'student' ? '' : 'P-') } })
-    await audit(tx, actor(req), 'user', `${existing ? 'Actualización de acceso' : 'Alta de acceso'} ${user.id} (${input.email}) con rol ${input.role}.`, 'usuarios', user.id, existing && userDto(existing), userDto(user))
+    const previous = await tx.usuario.findUnique({ where: { id } })
+    if (!previous || previous.estadoAcceso === 'aprobado') return fail(404, 'La solicitud ya no está pendiente.')
+    const user = await tx.usuario.update({ where: { id }, data: { rol: role, estadoAcceso: 'aprobado', activo: true } })
+    await audit(tx, actor(req), 'user', `Acceso aprobado para ${user.email} como ${role}.`, 'usuarios', id, userDto(previous), userDto(user))
     return user
   })
-  res.status(201).json({ user: userDto(user) })
+  void sendAccessDecisionNotice(user.email, userDto(user).name, { approved: true, role })
+  res.json({ user: userDto(user) })
 }))
+adminRoutes.post('/admin/requests/:id/reject', requirePermission('user:manage'), route(async (req, res) => {
+  const id = paramId(req); emptyBody.parse(req.body ?? {})
+  const user = await transaction(async tx => {
+    const previous = await tx.usuario.findUnique({ where: { id } })
+    if (!previous || previous.estadoAcceso !== 'pendiente') return fail(404, 'La solicitud ya no está pendiente.')
+    const user = await tx.usuario.update({ where: { id }, data: { estadoAcceso: 'rechazado', passwordHash: '' } })
+    await audit(tx, actor(req), 'user', `Solicitud de acceso rechazada para ${user.email}.`, 'usuarios', id, userDto(previous), userDto(user))
+    return user
+  })
+  void sendAccessDecisionNotice(user.email, userDto(user).name, { approved: false })
+  res.json({ user: userDto(user) })
+}))
+
 adminRoutes.post('/admin/users/bulk', requirePermission('user:manage'), route(async (req, res) => {
-  const input = z.object({ ids: z.array(dbId).min(1).max(500), op: z.discriminatedUnion('type', [z.object({ type: z.literal('activate') }).strict(), z.object({ type: z.literal('block') }).strict(), z.object({ type: z.literal('role'), role: roleSchema }).strict(), z.object({ type: z.literal('reset') }).strict()]) }).strict().parse(req.body)
+  const input = z.object({ ids: z.array(dbId).min(1).max(500), op: z.discriminatedUnion('type', [z.object({ type: z.literal('activate') }).strict(), z.object({ type: z.literal('block') }).strict(), z.object({ type: z.literal('role'), role: staffRole }).strict(), z.object({ type: z.literal('reset') }).strict()]) }).strict().parse(req.body)
   const who = actor(req)
-  if (input.ids.includes(who.id) && (input.op.type === 'block' || (input.op.type === 'role' && input.op.role !== 'admin'))) return fail(403, 'No puedes bloquear ni degradar tu propia cuenta.')
+  if (input.ids.includes(who.id) && (input.op.type === 'block' || (input.op.type === 'role' && input.op.role !== 'admin'))) return fail(403, 'No puedes bloquear ni quitarte el rol de administrador a ti mismo.')
   const data = input.op.type === 'activate' ? { activo: true as const } : input.op.type === 'block' ? { activo: false as const } : input.op.type === 'role' ? { rol: input.op.role } : { passwordHash: '' }
   const count = await transaction(async tx => {
     const before = await tx.usuario.findMany({ where: { id: { in: input.ids } }, orderBy: { id: 'asc' } })
+    if (!before.length) return fail(404, 'Usuarios no encontrados.')
+    if (before.some(u => u.estadoAcceso !== 'aprobado')) return fail(409, 'Primero aprueba o rechaza las solicitudes pendientes.')
+    if (input.op.type === 'role' && before.some(u => u.rol === 'student')) return fail(409, 'Los estudiantes no pueden recibir un rol de personal. El personal debe solicitar acceso con su correo personal.')
     const changed = await tx.usuario.updateMany({ where: { id: { in: input.ids } }, data })
-    if (!changed.count) return fail(404, 'Usuarios no encontrados.')
     const after = await tx.usuario.findMany({ where: { id: { in: input.ids } }, orderBy: { id: 'asc' } })
     await audit(tx, who, 'user', `Operación ${input.op.type} sobre ${changed.count} usuarios: ${input.ids.join(', ')}.`, 'usuarios', null, before.map(userDto), after.map(userDto))
     return changed.count
@@ -104,7 +117,7 @@ adminRoutes.delete('/admin/books/:id', requirePermission('catalog:write'), route
   await transaction(async tx => {
     const previous = await tx.libro.findUnique({ where: { id }, include: catalogInclude })
     if (!previous) return fail(404, 'Libro no encontrado.')
-    if (await tx.reservaDetalle.count({ where: { libroId: id } })) return fail(409, 'El título tiene historial de circulación y debe conservarse para trazabilidad.')
+    if (await tx.reservaDetalle.count({ where: { libroId: id } })) return fail(409, 'No se puede eliminar: este libro ya se prestó o reservó y su historial debe conservarse. Marca sus ejemplares como «Dado de baja».')
     await tx.ejemplar.deleteMany({ where: { libroId: id } }); await tx.libro.delete({ where: { id } })
     await audit(tx, actor(req), 'inventory', `Baja del título ${id}.`, 'libros', id, bookDto(previous))
   })
@@ -127,7 +140,7 @@ adminRoutes.patch('/admin/copies/:id', requirePermission('catalog:write'), route
   await transaction(async tx => {
     const copy = await tx.ejemplar.findUnique({ where: { codigoInventario: code } })
     if (!copy) return fail(404, 'Ejemplar no encontrado.')
-    if (copy.estado !== 'available') return fail(409, 'Devuelve o cancela la reserva antes de cambiar la condición del ejemplar.')
+    if (copy.estado !== 'available') return fail(409, 'Este ejemplar está prestado o apartado. Cambia su estado cuando vuelva al estante.')
     await tx.ejemplar.update({ where: { id: copy.id }, data: { condicion: condition } })
     await audit(tx, actor(req), 'inventory', `Condición del ejemplar ${copy.codigoInventario}: ${condition}.`, 'ejemplares', copy.id, { condicion: copy.condicion }, { condicion: condition })
   })

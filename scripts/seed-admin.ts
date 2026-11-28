@@ -13,8 +13,8 @@ try {
         email, nombres: nameFromEmail(email), rol: 'admin',
         codigoUsuario: await codeFromEmail(tx, email, 'P-'),
       } })
-    } else if (owner.rol !== 'admin' || !owner.activo) {
-      await tx.usuario.update({ where: { id: owner.id }, data: { rol: 'admin', activo: true } })
+    } else if (owner.rol !== 'admin' || !owner.activo || owner.estadoAcceso !== 'aprobado') {
+      await tx.usuario.update({ where: { id: owner.id }, data: { rol: 'admin', activo: true, estadoAcceso: 'aprobado' } })
     }
   })
   console.log('Cuenta administradora lista.')

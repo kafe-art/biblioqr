@@ -9,7 +9,7 @@ import { db, transaction, type Tx } from '../db'
 import { audit, snapshot } from '../domain'
 import { env } from '../env'
 import { emptyBody, fail, route } from '../http'
-import { sendCodeEmail, type CodePurpose } from '../mail'
+import { sendAccessRequestNotice, sendCodeEmail, type CodePurpose } from '../mail'
 
 export const authRoutes = Router()
 
@@ -76,62 +76,127 @@ async function startSession(req: Request, res: Response, user: Usuario, detail: 
   res.cookie('session', issueJwt(current), { ...cookieOptions, maxAge: SESSION_MS }).json({ user: userDto(current) })
 }
 
-authRoutes.get('/auth/config', (_req, res) => { res.json({ studentDomain: env.STUDENT_EMAIL_DOMAIN }) })
+authRoutes.get('/auth/config', (_req, res) => { res.json({ studentDomain: env.STUDENT_EMAIL_DOMAIN, passwordMin: PASSWORD_MIN }) })
 
-// --- Students: passwordless code sent to the institutional inbox -------------
-authRoutes.post('/auth/send-otp', limiter(10), route(async (req, res) => {
+const PASSWORD_MIN = 8
+const password = z.string().min(PASSWORD_MIN, `La contraseña debe tener al menos ${PASSWORD_MIN} caracteres.`).max(128)
+const staffRole = z.enum(['librarian', 'admin'])
+const personName = z.string().trim().min(3, 'Escribe tu nombre completo.').max(150)
+const blockedError = () => fail(403, 'Tu cuenta está bloqueada. Acércate a la biblioteca para más información.')
+const codeSent = (res: Response) => res.json({ ok: true, expiresInMinutes: CODE_MINUTES, resendInSeconds: RESEND_SECONDS })
+/** Staff accounts that are not approved never get a session: the client shows their status instead. */
+const accessStatus = (res: Response, user: Usuario) => res.json({ status: user.estadoAcceso, name: userDto(user).name, email: user.email, requestedAt: user.solicitadoEn?.getTime() ?? null })
+
+/** Validates a code without spending it, so the person can fix a typo before choosing a password. */
+async function checkCode(address: string, purpose: CodePurpose, code: string) {
+  const latest = await db.emailCode.findFirst({ where: { email: address, purpose }, orderBy: { createdAt: 'desc' } })
+  if (!latest || latest.expiresAt.getTime() < Date.now()) return fail(400, 'El código caducó o ya fue usado. Solicita uno nuevo.')
+  if (latest.attempts >= MAX_ATTEMPTS) return fail(429, 'Demasiados intentos fallidos. Solicita un código nuevo.')
+  if (!timingSafeEqual(Buffer.from(latest.codeHash, 'hex'), hashCode(address, purpose, code))) {
+    const left = MAX_ATTEMPTS - latest.attempts - 1
+    await db.emailCode.update({ where: { id: latest.id }, data: { attempts: { increment: 1 } } })
+    fail(400, left > 0 ? `Código incorrecto. Te quedan ${left} intento${left === 1 ? '' : 's'}.` : 'Demasiados intentos fallidos. Solicita un código nuevo.')
+  }
+}
+authRoutes.post('/auth/code/check', limiter(40), route(async (req, res) => {
+  const input = z.object({ email, otp, purpose: z.enum(['login', 'password', 'register']) }).strict().parse(req.body)
+  await checkCode(input.email, input.purpose, input.otp)
+  res.json({ ok: true })
+}))
+
+// --- Students: the institutional inbox is verified once; afterwards, email + password ---
+authRoutes.post('/auth/student/start', limiter(15), route(async (req, res) => {
   const input = z.object({ email }).strict().parse(req.body)
   if (!isStudentEmail(input.email)) fail(400, studentDomainError())
   const existing = await db.usuario.findUnique({ where: { email: input.email } })
-  if (existing && !existing.activo) fail(403, 'Tu cuenta está bloqueada. Acércate a la biblioteca para más información.')
+  if (existing && !existing.activo) blockedError()
+  if (existing?.passwordHash) { res.json({ next: 'password' }); return }
   await issueCode(input.email, 'login')
-  res.json({ ok: true, expiresInMinutes: CODE_MINUTES, resendInSeconds: RESEND_SECONDS })
+  res.json({ next: 'code', expiresInMinutes: CODE_MINUTES, resendInSeconds: RESEND_SECONDS })
 }))
 
-authRoutes.post('/auth/verify-otp', limiter(30), route(async (req, res) => {
-  const input = z.object({ email, otp }).strict().parse(req.body)
+authRoutes.post('/auth/student/activate', limiter(30), route(async (req, res) => {
+  const input = z.object({ email, otp, password }).strict().parse(req.body)
   if (!isStudentEmail(input.email)) fail(400, studentDomainError())
+  const existing = await db.usuario.findUnique({ where: { email: input.email } })
+  if (existing && !existing.activo) blockedError()
+  if (existing?.passwordHash) fail(409, 'Tu cuenta ya está activa. Ingresa con tu contraseña.')
   await consumeCode(input.email, 'login', input.otp)
-  let user = await db.usuario.findUnique({ where: { email: input.email } })
-  if (user && !user.activo) fail(403, 'Tu cuenta está bloqueada. Acércate a la biblioteca para más información.')
-  if (!user) {
-    user = await transaction(async tx => {
-      const created = await tx.usuario.create({ data: { email: input.email, nombres: nameFromEmail(input.email), rol: 'student', codigoUsuario: await codeFromEmail(tx, input.email) } })
-      await audit(tx, created, 'user', `Registro de estudiante ${created.id} verificado por correo.`)
-      return created
-    })
-  }
-  await startSession(req, res, user, 'Inicio de sesión con código por correo.')
+  const passwordHash = await hashPassword(input.password)
+  const user = await transaction(async tx => {
+    if (existing) return tx.usuario.update({ where: { id: existing.id }, data: { passwordHash } })
+    const created = await tx.usuario.create({ data: { email: input.email, nombres: nameFromEmail(input.email), rol: 'student', passwordHash, codigoUsuario: await codeFromEmail(tx, input.email) } })
+    await audit(tx, created, 'user', `Registro de estudiante ${created.id} verificado por correo.`)
+    return created
+  })
+  await startSession(req, res, user, 'Cuenta de estudiante activada con código por correo.')
 }))
 
-// --- Staff: personal email + password granted by an administrator ------------
+// --- Everyone: email (or code) + password ------------------------------------
 const dummyHash = hashPassword(randomUUID())
 authRoutes.post('/auth/login', limiter(20), route(async (req, res) => {
   const input = z.object({ identifier: z.string().trim().min(1).max(254), password: z.string().min(1).max(128) }).strict().parse(req.body)
   const user = await db.usuario.findFirst({ where: { OR: [{ email: input.identifier.toLowerCase() }, { codigoUsuario: input.identifier.toUpperCase() }] } })
   const valid = await checkPassword(input.password, user?.passwordHash || await dummyHash)
-  if (!user || !user.passwordHash || !valid || !user.activo) fail(401, 'Correo o contraseña incorrectos.')
-  await startSession(req, res, user!, 'Inicio de sesión con contraseña.')
+  if (!user || !user.passwordHash || !valid) return fail(401, 'Correo o contraseña incorrectos.')
+  if (user.estadoAcceso !== 'aprobado') { accessStatus(res, user); return }
+  if (!user.activo) blockedError()
+  await startSession(req, res, user, 'Inicio de sesión con contraseña.')
 }))
 
-const staffAccount = async (address: string) => {
-  const user = await db.usuario.findUnique({ where: { email: address } })
-  return user && user.rol !== 'student' && user.activo ? user : null
-}
-// Always answers the same way so the endpoint does not reveal which emails have access.
-authRoutes.post('/auth/staff/send-code', limiter(10), route(async (req, res) => {
+// Same answer whether or not the account exists, so emails cannot be probed.
+authRoutes.post('/auth/password/send-code', limiter(10), route(async (req, res) => {
   const input = z.object({ email }).strict().parse(req.body)
-  if (await staffAccount(input.email)) await issueCode(input.email, 'password')
-  res.json({ ok: true, expiresInMinutes: CODE_MINUTES, resendInSeconds: RESEND_SECONDS })
+  const user = await db.usuario.findUnique({ where: { email: input.email } })
+  if (user?.activo && user.estadoAcceso !== 'rechazado') await issueCode(input.email, 'password')
+  codeSent(res)
 }))
 
-authRoutes.post('/auth/staff/password', limiter(30), route(async (req, res) => {
-  const input = z.object({ email, otp, password: z.string().min(10).max(128) }).strict().parse(req.body)
-  const user = await staffAccount(input.email)
-  if (!user) fail(400, 'El código caducó o ya fue usado. Solicita uno nuevo.')
+authRoutes.post('/auth/password/reset', limiter(30), route(async (req, res) => {
+  const input = z.object({ email, otp, password }).strict().parse(req.body)
+  const user = await db.usuario.findUnique({ where: { email: input.email } })
+  if (!user?.activo || user.estadoAcceso === 'rechazado') return fail(400, 'El código caducó o ya fue usado. Solicita uno nuevo.')
   await consumeCode(input.email, 'password', input.otp)
-  const updated = await db.usuario.update({ where: { id: user!.id }, data: { passwordHash: await hashPassword(input.password) } })
-  await startSession(req, res, updated, 'Contraseña creada con código por correo.')
+  const updated = await db.usuario.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(input.password) } })
+  if (updated.estadoAcceso !== 'aprobado') { accessStatus(res, updated); return }
+  await startSession(req, res, updated, 'Contraseña restablecida con código por correo.')
+}))
+
+// --- Staff: request access; an administrator approves it and assigns the role ---
+async function requestable(address: string) {
+  const user = await db.usuario.findUnique({ where: { email: address } })
+  if (!user) return null
+  if (user.rol === 'student' && user.estadoAcceso === 'aprobado') return fail(409, 'Este correo pertenece a una cuenta de estudiante. Usa otro correo para el acceso de personal.')
+  if (user.estadoAcceso === 'aprobado') return fail(409, 'Este correo ya tiene acceso. Ingresa con tu contraseña o restablécela.')
+  if (user.estadoAcceso === 'pendiente') return fail(409, 'Ya enviaste una solicitud con este correo. Ingresa con tu contraseña para ver su estado.')
+  return user
+}
+const notStudentDomain = (address: string) => { if (isStudentEmail(address)) fail(400, 'Para el acceso de personal usa tu correo personal, no el de estudiante.') }
+authRoutes.post('/auth/staff/request/start', limiter(10), route(async (req, res) => {
+  const input = z.object({ email, name: personName, role: staffRole }).strict().parse(req.body)
+  notStudentDomain(input.email)
+  await requestable(input.email)
+  await issueCode(input.email, 'register')
+  codeSent(res)
+}))
+
+authRoutes.post('/auth/staff/request', limiter(30), route(async (req, res) => {
+  const input = z.object({ email, otp, name: personName, role: staffRole, password }).strict().parse(req.body)
+  notStudentDomain(input.email)
+  const previous = await requestable(input.email)
+  await consumeCode(input.email, 'register', input.otp)
+  const data = { nombres: input.name, apellidos: '', passwordHash: await hashPassword(input.password), estadoAcceso: 'pendiente' as const, rolSolicitado: input.role, solicitadoEn: new Date(), activo: true }
+  const user = await transaction(async tx => {
+    const user = previous
+      ? await tx.usuario.update({ where: { id: previous.id }, data })
+      : await tx.usuario.create({ data: { ...data, email: input.email, rol: input.role, codigoUsuario: await codeFromEmail(tx, input.email, 'P-') } })
+    await audit(tx, null, 'user', `Solicitud de acceso de ${input.email} como ${input.role}.`, 'usuarios', user.id, null, userDto(user))
+    return user
+  })
+  const admins = await db.usuario.findMany({ where: { rol: 'admin', activo: true, estadoAcceso: 'aprobado' }, select: { email: true } })
+  const recipients = [...new Set([...admins.map(a => a.email), ...(env.ADMIN_EMAIL ? [env.ADMIN_EMAIL] : [])])]
+  void Promise.all(recipients.map(to => sendAccessRequestNotice(to, { name: input.name, email: input.email, role: input.role })))
+  accessStatus(res, user)
 }))
 
 authRoutes.post('/auth/logout', requireAuth, route(async (req, res) => {
