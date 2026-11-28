@@ -1,4 +1,5 @@
-import type { Book, Copy, Fine, Loan, User } from './types'
+import { MAX_RESERVATION_BOOKS } from '../../shared/reservations'
+import type { Book, Copy, Fine, Loan, Reservation, User } from './types'
 
 /** Reglas de negocio puras (sin React). Única fuente de verdad de la política
  *  de préstamos: la UI y el store las consumen, nunca las reimplementan. */
@@ -62,4 +63,13 @@ export function accountLight(user: User, loans: Loan[], fines: Fine[], now = Dat
   if (user.status === 'blocked' || hasDebt || active.some((l) => l.dueAt < now)) return 'red'
   if (active.some((l) => daysLeft(l.dueAt, now) <= POLICY.warnDays)) return 'amber'
   return 'green'
+}
+
+/** How many more books the student can add to a reservation right now:
+ *  at most MAX_RESERVATION_BOOKS per reservation, and never more than
+ *  POLICY.maxLoans books at once (on loan + already reserved + this cart). */
+export function reservationRoom(user: User, loans: Loan[], reservations: Reservation[]) {
+  const onLoan = loans.filter((l) => l.userId === user.id && !l.returnedAt).length
+  const reserved = reservations.filter((r) => r.userId === user.id && (r.status === 'pending' || r.status === 'ready')).reduce((n, r) => n + (r.details?.length || 1), 0)
+  return { room: Math.max(0, Math.min(MAX_RESERVATION_BOOKS, POLICY.maxLoans - onLoan - reserved)), onLoan, reserved }
 }

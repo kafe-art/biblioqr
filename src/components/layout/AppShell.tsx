@@ -16,6 +16,7 @@ import { CirculationView } from '../../features/librarian/CirculationView'
 import { LibraryMapView } from '../../features/librarian/LibraryMapView'
 import { ReservationsView } from '../../features/librarian/ReservationsView'
 import { BookSheet } from '../../features/student/BookSheet'
+import { CartButton, ReservationCart } from '../../features/student/ReservationCart'
 import { HomeView } from '../../features/student/HomeView'
 import { LockerView } from '../../features/student/LockerView'
 import { Avatar, Button, cn } from '../ui/primitives'
@@ -166,7 +167,7 @@ export function AppShell({ user }: { user: User }) {
       </DeskContext.Provider>
 
       <CommandBar open={commandOpen} onOpenChange={setCommandOpen} />
-      {user.role === 'student' && <BookSheet />}
+      {user.role === 'student' && <><BookSheet /><ReservationCart /><CartButton /></>}
     </div>
   )
 }

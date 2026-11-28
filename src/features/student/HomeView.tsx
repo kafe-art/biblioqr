@@ -14,7 +14,7 @@ export function HomeView() {
   const [sort, setSort] = useState('demand')
   const filtered = books.filter((b) => `${b.title} ${b.author} ${b.isbn}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()) && (!faculty || b.faculties.some((f) => f === faculty)) && (!available || availableCopies(b).length > 0)).sort((a, b) => sort === 'demand' ? b.demand - a.demand : sort === 'recent' ? b.addedAt - a.addedAt : a.title.localeCompare(b.title))
   return <div className="space-y-6">
-    <SectionTitle title="Descubre tu próxima lectura" hint="Busca, elige y reserva tu ejemplar." />
+    <SectionTitle title="Descubre tu próxima lectura" hint="Abre un libro para ver su descripción, agrégalo a tu reserva y sigue eligiendo. Al final confirmas todos juntos en «Mi reserva»." />
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Field label="Título, autor o ISBN">{(id) => <input id={id} className={inputCls} value={query} onChange={(e) => setQuery(e.target.value)} type="search" />}</Field>
       <Field label="Facultad">{(id) => <select id={id} className={inputCls} value={faculty} onChange={(e) => setFaculty(e.target.value)}><option value="">Todas</option>{FACULTIES.map((f) => <option key={f}>{f}</option>)}</select>}</Field>

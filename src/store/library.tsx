@@ -20,6 +20,9 @@ export interface State {
   /** Libro en foco: abre la ficha (estudiante), lo ubica en el mapa
    *  (bibliotecario) o abre su edición (admin). */
   focusBookId: string | null
+  /** Reservation cart: books the student picked, confirmed together later. */
+  cart: string[]
+  cartOpen: boolean
 }
 
 export interface BookInput {
@@ -50,7 +53,10 @@ export interface Receipt {
 export type UserBulkOp = { type: 'activate' } | { type: 'block' } | { type: 'reset' } | { type: 'role'; role: StaffRole }
 
 
-const emptyState: State = { users: [], books: [], loans: [], reservations: [], fines: [], incidencias: [], avisos: [], audit: [], wishlist: {}, sessionUserId: null, view: 'inicio', focusBookId: null }
+const emptyState: State = { users: [], books: [], loans: [], reservations: [], fines: [], incidencias: [], avisos: [], audit: [], wishlist: {}, sessionUserId: null, view: 'inicio', focusBookId: null, cart: [], cartOpen: false }
+const cartKey = (userId: string) => 'biblioqr-cart-' + userId
+const loadCart = (userId: string): string[] => { try { const v = JSON.parse(localStorage.getItem(cartKey(userId)) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [] } catch { return [] } }
+const saveCart = (userId: string | null, cart: string[]) => { if (userId) try { localStorage.setItem(cartKey(userId), JSON.stringify(cart)) } catch { /* storage full or blocked: cart lives in memory */ } }
 
 export function createActions(get: () => State, set: (next: State) => void, onRefresh?: (session: string | null, status: 'loading' | 'ready' | 'error') => void) {
   const refresh = async () => {
@@ -83,7 +89,7 @@ export function createActions(get: () => State, set: (next: State) => void, onRe
       const response = await api<{ user?: User; status?: AccessState; name?: string; email?: string; requestedAt?: number | null }>(path, { method: 'POST', body })
       if (!response.user) return { ok: true, data: { kind: 'status', status: response.status ?? 'pendiente', name: response.name ?? '', email: response.email ?? '', requestedAt: response.requestedAt ?? null } }
       const user = response.user
-      set({ ...emptyState, users: [user], sessionUserId: user.id, view: homeView(user.role) })
+      set({ ...emptyState, users: [user], sessionUserId: user.id, view: homeView(user.role), cart: loadCart(user.id) })
       try { await refresh() } catch { toast.error('Sesión iniciada; no se pudieron cargar los datos. Recarga la página.') }
       return { ok: true, data: { kind: 'session', user } }
     } catch (error) { return fail(error, 'No se pudo iniciar sesión.') }
@@ -96,7 +102,7 @@ export function createActions(get: () => State, set: (next: State) => void, onRe
     async restore() {
       try {
         const { user } = await api<{user: User}>('/me')
-        set({ ...get(), users: [user], sessionUserId: user.id, view: homeView(user.role) })
+        set({ ...get(), users: [user], sessionUserId: user.id, view: homeView(user.role), cart: loadCart(user.id) })
         try { await refresh() } catch (error) { if (user.role !== 'librarian') throw error; toast.error('No se pudieron actualizar los datos.') }
       } catch { set({ ...emptyState }) }
     },
@@ -119,6 +125,8 @@ export function createActions(get: () => State, set: (next: State) => void, onRe
       set({ ...emptyState })
       toast('Ingresa las credenciales de la cuenta del rol que deseas probar.')
     },
+    setCart(cart: string[]) { const s = get(); const next = [...new Set(cart)]; saveCart(s.sessionUserId, next); set({ ...s, cart: next }) },
+    openCart(open: boolean) { set({ ...get(), cartOpen: open, focusBookId: open ? null : get().focusBookId }) },
     navigate(view: string) { set({ ...get(), view, focusBookId: null }) },
     focusBook(bookId: string | null, view?: string) { set({ ...get(), focusBookId: bookId, view: view ?? get().view }) },
     toggleWishlist(bookId: string) {

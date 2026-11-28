@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useMotionValue, useSpring } from 'motion/react'
-import { BookmarkPlus, ChevronDown, Heart } from 'lucide-react'
+import { BookOpen, ChevronDown, Heart, ShoppingBag } from 'lucide-react'
 import { useState, type PointerEvent } from 'react'
 import { toast } from 'sonner'
 import { BookCover } from '../../components/BookCover'
@@ -40,7 +40,8 @@ export function WishlistButton({ bookId, className }: { bookId: string; classNam
 /** Tarjeta de libro: portada con inclinación 3D al pasar el cursor, sinopsis
  *  colapsable y acceso directo a la reserva (clic 1 del flujo de 2 clics). */
 export function BookCard({ book, className }: { book: Book; className?: string }) {
-  const { actions } = useLibrary()
+  const { actions, cart } = useLibrary()
+  const inCart = cart.includes(book.id)
   const [open, setOpen] = useState(false)
   const rx = useMotionValue(0)
   const ry = useMotionValue(0)
@@ -65,6 +66,7 @@ export function BookCard({ book, className }: { book: Book; className?: string }
         <motion.button type="button" onClick={() => actions.focusBook(book.id)} aria-label={`Ver ficha de ${book.title}`} style={{ rotateX, rotateY }} whileHover={{ y: -6, scale: 1.02 }} transition={{ type: 'spring', stiffness: 300, damping: 22 }} className="block w-full rounded-lg text-left">
           <BookCover book={book} className="w-full transition-shadow duration-300 group-hover:shadow-[0_28px_44px_-18px_rgb(79_70_229/0.55)]" />
         </motion.button>
+        {inCart && <span className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm"><ShoppingBag size={11} aria-hidden />En tu reserva</span>}
         <WishlistButton bookId={book.id} className="absolute top-2 right-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 aria-pressed:opacity-100 [@media(hover:none)]:opacity-100" />
       </div>
 
@@ -84,9 +86,9 @@ export function BookCard({ book, className }: { book: Book; className?: string }
           )}
         </AnimatePresence>
 
-        <Button size="sm" variant={canReserve ? 'primary' : 'secondary'} className="mt-3 w-full" style={{ marginTop: 'auto' }} onClick={() => actions.focusBook(book.id)}>
-          <BookmarkPlus size={14} aria-hidden />
-          {canReserve ? 'Reservar ejemplar' : 'Ver ficha'}
+        <Button size="sm" variant={canReserve && !inCart ? 'primary' : 'secondary'} className="mt-3 w-full" style={{ marginTop: 'auto' }} onClick={() => actions.focusBook(book.id)}>
+          {inCart ? <ShoppingBag size={14} aria-hidden /> : <BookOpen size={14} aria-hidden />}
+          {inCart ? 'En tu reserva' : 'Ver detalles'}
         </Button>
       </div>
     </article>

@@ -21,6 +21,13 @@ reservationRoutes.post('/reservations', requirePermission('reservation:create'),
   await sweepExpired()
   const reservation = await transaction(async tx => {
     const user = await eligible(tx, actor(req).id)
+    // Same limit as at the counter: loans in hand + books already reserved + this cart.
+    const onLoan = await tx.reservaDetalle.count({ where: { reserva: { usuarioId: user.id }, estado: 'collected' } })
+    const reserved = await tx.reservaDetalle.count({ where: { reserva: { usuarioId: user.id, estado: { in: [...activeStatuses] } } } })
+    if (onLoan + reserved + input.bookIds.length > policy.maxLoans) {
+      const left = Math.max(0, policy.maxLoans - onLoan - reserved)
+      return fail(409, `Puedes tener como máximo ${policy.maxLoans} libros a la vez (tienes ${onLoan} prestado${onLoan === 1 ? '' : 's'} y ${reserved} reservado${reserved === 1 ? '' : 's'}). ${left ? `Solo puedes reservar ${left} más.` : 'Devuelve o recoge alguno antes de reservar otro.'}`)
+    }
     const detalles = []
     for (const libroId of input.bookIds) {
       if (await tx.reservaDetalle.count({ where: { libroId, reserva: { usuarioId: user.id, estado: { in: [...activeStatuses] } } } })) return fail(409, 'Ya tienes una reserva activa de este título.')
