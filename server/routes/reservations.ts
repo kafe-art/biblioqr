@@ -1,5 +1,4 @@
 import { Router } from 'express'
-import { randomInt } from 'node:crypto'
 import { z } from 'zod'
 import { actor, requireAuth, requirePermission } from '../auth'
 import { transaction } from '../db'
@@ -11,7 +10,7 @@ import { MAX_RESERVATION_BOOKS } from '../../shared/reservations'
 
 export const reservationRoutes = Router()
 reservationRoutes.use(requireAuth)
-const options = { pickupAt: z.number().int().refine(n => n >= Date.now()-60000 && n <= Date.now()+30*86400000), method: z.enum(['desk','locker']) }
+const options = { pickupAt: z.number().int().refine(n => n >= Date.now()-60000 && n <= Date.now()+30*86400000), method: z.literal('desk', { errorMap: () => ({ message: 'Las reservas se recogen en el mostrador principal.' }) }).default('desk') }
 const inputSchema = z.union([
   z.object({ ...options, bookIds: z.array(dbId).min(1).max(MAX_RESERVATION_BOOKS).refine(ids => new Set(ids).size === ids.length) }).strict(),
   z.object({ ...options, bookId: dbId }).strict().transform(v => ({ ...v, bookIds: [v.bookId] })),
@@ -39,7 +38,7 @@ reservationRoutes.post('/reservations', requirePermission('reservation:create'),
     }
     await tx.libro.updateMany({ where: { id: { in: input.bookIds } }, data: { demanda: { increment: 1 } } })
     const r = await tx.reserva.create({ data: { usuarioId: user.id, retiroProgramado: new Date(input.pickupAt), fechaExpiracion: new Date(input.pickupAt + policy.holdHours*3600000),
-      metodoRetiro: input.method, casillero: input.method === 'locker' ? 'C-'+randomInt(10,50) : null, detalles: { create: detalles } }, include: reservationInclude })
+      metodoRetiro: 'desk', casillero: null, detalles: { create: detalles } }, include: reservationInclude })
     await audit(tx,user,'reservation','Creación de reserva.','reservas',r.id,null,{ estado: r.estado, detalles })
     return reservationDto(r)
   })

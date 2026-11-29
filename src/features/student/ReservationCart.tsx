@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Archive, BookOpen, CalendarClock, CheckCircle2, Info, ShoppingBag, Store, Trash2, TriangleAlert } from 'lucide-react'
+import { BookOpen, CalendarClock, CheckCircle2, Info, ShoppingBag, Store, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { MAX_RESERVATION_BOOKS } from '../../../shared/reservations'
@@ -9,15 +9,11 @@ import { Button, EmptyState, cn } from '../../components/ui/primitives'
 import { feedback } from '../../lib/feedback'
 import { fmtWeekday } from '../../lib/format'
 import { DAY, POLICY, availableCopies, eligibility, reservationRoom } from '../../lib/rules'
-import type { PickupMethod, Reservation } from '../../lib/types'
+import type { Reservation } from '../../lib/types'
 import { useLibrary } from '../../store/library'
 import { Ticket } from './Ticket'
 
 const SLOT_HOURS = [9, 11, 13, 15, 17, 19]
-const METHODS: { id: PickupMethod; label: string; hint: string; icon: typeof Store }[] = [
-  { id: 'desk', label: 'Mostrador principal', hint: 'Presenta tu QR al bibliotecario', icon: Store },
-  { id: 'locker', label: 'Casillero inteligente', hint: 'Ábrelo con tu QR, 24/7', icon: Archive },
-]
 
 function useSlots(open: boolean) {
   return useMemo(() => {
@@ -57,7 +53,6 @@ export function ReservationCart() {
   const slots = useSlots(cartOpen)
   const [day, setDay] = useState(0)
   const [hour, setHour] = useState(9)
-  const [method, setMethod] = useState<PickupMethod>('desk')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<Reservation | null>(null)
   useEffect(() => {
@@ -81,7 +76,7 @@ export function ReservationCart() {
     at.setDate(at.getDate() + day)
     at.setHours(hour, 0, 0, 0)
     setBusy(true)
-    const res = await actions.reserve(items.map((b) => b.id), at.getTime(), method)
+    const res = await actions.reserve(items.map((b) => b.id), at.getTime(), 'desk')
     setBusy(false)
     if (!res.ok) { feedback.error(); toast.error('No se pudo reservar', { description: res.error }); return }
     feedback.success()
@@ -146,18 +141,10 @@ export function ReservationCart() {
             <div className="mt-2 grid grid-cols-3 gap-2">{daySlots?.hours.map((h) => <Chip key={h} active={h === hour} onClick={() => setHour(h)} className="tabular">{String(h).padStart(2, '0')}:00</Chip>)}</div>
           </fieldset>
 
-          <fieldset>
-            <legend className="mb-2 text-[13px] font-medium">¿Dónde los retiras?</legend>
-            <div className="grid gap-2">
-              {METHODS.map((m) => (
-                <button key={m.id} type="button" role="radio" aria-checked={method === m.id} onClick={() => setMethod(m.id)}
-                  className={cn('flex items-center gap-3 rounded-xl border p-3 text-left transition-colors', method === m.id ? 'border-accent bg-accent/8 ring-3 ring-accent/15' : 'border-line-strong hover:bg-surface-2')}>
-                  <span className={cn('grid h-9 w-9 place-items-center rounded-lg', method === m.id ? 'bg-primary text-white' : 'bg-surface-2 text-muted')}><m.icon size={17} aria-hidden /></span>
-                  <span><span className="block text-sm font-medium">{m.label}</span><span className="block text-xs text-muted">{m.hint}</span></span>
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          <p className="flex items-center gap-3 rounded-xl border border-line p-3 text-sm">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary text-white"><Store size={17} aria-hidden /></span>
+            <span><span className="block font-medium">Recojo en el mostrador principal</span><span className="block text-xs text-muted">Muestra el QR de tu ticket al bibliotecario.</span></span>
+          </p>
 
           <div className="space-y-2">
             <Button size="lg" className="w-full" disabled={busy || !check.ok || over || unavailable.length > 0} onClick={confirm}>
