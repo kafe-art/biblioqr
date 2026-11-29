@@ -42,7 +42,7 @@ export function ReservationCard({ reservation: r, queue = false }: { reservation
       actions={active && <>{r.status === 'pending' && <Button size="lg" variant={queue ? 'secondary' : 'primary'} disabled={busy} onClick={() => change(false)}>Ya la preparé · marcar lista</Button>}
         {items.map((item,i) => <Button key={item.bookId} variant="secondary" onClick={() => go('mapa', { reservationId: r.id }, item.bookId)}>{items.length === 1 ? '¿Dónde está?' : '¿Dónde está el ' + (i+1) + '.º?'}</Button>)}
         {!queue && <Button variant="ghost" disabled={busy} onClick={() => setConfirm(true)}>Cancelar reserva</Button>}</>} />
-    <Dialog open={confirm} onOpenChange={setConfirm} title={'¿Cancelar la reserva ' + r.code + '?'} description="Los libros vuelven al estante y el estudiante recibirá un aviso.">
+    <Dialog open={confirm} onOpenChange={setConfirm} title={'¿Cancelar la reserva ' + r.code + '?'} description="Los libros vuelven al estante y el estudiante verá la reserva como cancelada en Mi casillero.">
       <div className="flex gap-2"><Button variant="secondary" onClick={() => setConfirm(false)}>Conservar reserva</Button><Button variant="danger" disabled={busy} onClick={() => change(true)}>Cancelar reserva</Button></div>
     </Dialog>
   </motion.div>

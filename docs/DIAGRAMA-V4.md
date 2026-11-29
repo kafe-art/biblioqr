@@ -1,3 +1,5 @@
+> **Documento histórico.** Describe la migración a v4. El acceso, los préstamos digitales y las rutas de la sección 2 ya cambiaron: consulta [05-base-de-datos.md](05-base-de-datos.md), [06-api.md](06-api.md) y el [registro de cambios](CHANGELOG.md).
+
 # BiblioQR — Evaluación del Diagrama v3 y Propuesta Implementada V4 (PostgreSQL)
 
 ## 1. Evaluación del diagrama PDF (`diagrama_biblioteca_v3.pdf`) frente a la web
