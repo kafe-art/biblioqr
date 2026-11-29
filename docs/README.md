@@ -18,9 +18,19 @@ En producción: <https://biblioqr-u21x.onrender.com>
 | 8 | [Pruebas](08-pruebas.md) | Desarrollo | Cómo ejecutar y qué cubren las pruebas |
 | — | [Registro de cambios](CHANGELOG.md) | Todos | Qué cambió y cuándo |
 
+## Versión PDF
+
+[BiblioQR-Documentacion.pdf](BiblioQR-Documentacion.pdf) reúne todos estos documentos en un solo archivo: portada, índice con páginas, resumen visual «de un vistazo», diagramas y marcadores para navegar. Se genera desde los `.md` con:
+
+```bash
+npm run docs:pdf
+```
+
+Necesita Python 3 con PyMuPDF (`pip install pymupdf`) y Google Chrome o Microsoft Edge. Los comentarios `<!-- diagrama: nombre -->` de los `.md` marcan dónde va cada diagrama del PDF. **Vuelve a generarlo después de cambiar la documentación.**
+
 Documentos de diseño anteriores (se conservan como referencia histórica):
 
 - [DIAGRAMA-V4.md](DIAGRAMA-V4.md): comparación del diagrama de base de datos v3 con el modelo v4.
 - [DISENO-BIBLIOTECARIO.md](DISENO-BIBLIOTECARIO.md): principios visuales del área del bibliotecario.
 
-> **Mantenimiento:** cada cambio de funcionalidad, ruta, variable de entorno, tabla o despliegue debe actualizar el documento correspondiente y el [registro de cambios](CHANGELOG.md) en el mismo commit.
+> **Mantenimiento:** cada cambio de funcionalidad, ruta, variable de entorno, tabla o despliegue debe actualizar el documento correspondiente, el [registro de cambios](CHANGELOG.md) y el PDF (`npm run docs:pdf`) en el mismo commit.

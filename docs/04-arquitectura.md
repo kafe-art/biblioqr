@@ -12,6 +12,8 @@
 
 Un único servicio sirve la API en `/api/*` y la aplicación compilada (`dist/`) en el resto de rutas.
 
+<!-- diagrama: arquitectura -->
+
 ## Estructura de carpetas
 
 ```text

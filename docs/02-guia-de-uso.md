@@ -8,6 +8,8 @@ Dirección: <https://biblioqr-u21x.onrender.com>. En la pantalla de inicio hay d
 
 ## 2.1 Estudiantes
 
+<!-- diagrama: acceso-estudiante -->
+
 ### Primera vez (activar la cuenta)
 1. Pestaña **Estudiante** → escribe tu correo `@alumnos.unp.edu.pe` → **Continuar**. Si escribes `usuario@`, aparece una sugerencia para completar el dominio con un toque.
 2. Llega un **código de 6 dígitos** a tu correo (revisa Spam o Promociones). Escríbelo o pégalo; se comprueba solo.
@@ -33,6 +35,8 @@ Límites: máximo **3 libros por reserva** y **3 libros a la vez** sumando los q
 ---
 
 ## 2.2 Personal: crear la cuenta
+
+<!-- diagrama: acceso-personal -->
 
 1. Pestaña **Personal** → **Crear mi cuenta**.
 2. Escribe tu nombre completo, tu **correo personal** (no el de estudiante) y la labor que cumplirás (Bibliotecario o Administrador; es una sugerencia).

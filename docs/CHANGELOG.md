@@ -3,6 +3,7 @@
 Formato: fecha · cambio · commit. Lo más reciente arriba.
 
 ## 2026-11-29
+- **Documentación en PDF** (`docs/BiblioQR-Documentacion.pdf`): portada, índice con páginas, resumen visual, 8 diagramas y marcadores. Se regenera con `npm run docs:pdf` (`scripts/docs-pdf.py`).
 - **Reservas ordenadas, las más recientes primero.** Selector *Más recientes / Más antiguas / Hora de recojo* en *Mi casillero* y en *Reservas* del bibliotecario; la elección se recuerda en el dispositivo. (`385133d`)
 - **Documentación completa** en `docs/` (este registro incluido).
 - El diálogo de cancelar reserva ya no promete un aviso que el sistema no envía.

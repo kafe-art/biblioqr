@@ -21,6 +21,8 @@ Un estudiante **no** puede reservar ni llevar libros si:
 - tiene un préstamo vencido sin devolver;
 - con la nueva reserva superaría **3 libros a la vez** (préstamos activos + libros en reservas activas + libros nuevos).
 
+<!-- diagrama: limite-libros -->
+
 Estas reglas se comprueban en pantalla y, de nuevo, en el servidor.
 
 ## Ciclo de una reserva

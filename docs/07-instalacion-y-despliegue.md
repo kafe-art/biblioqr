@@ -43,6 +43,7 @@ Otros comandos:
 | `npm run db:seed-catalog` | Añade los títulos del catálogo inicial que falten |
 | `npm run db:seed-history` | Genera datos de **demostración** (solo para desarrollo; nunca en producción) |
 | `npm run db:purge-demo` | Elimina los datos de demostración |
+| `npm run docs:pdf` | Genera `docs/BiblioQR-Documentacion.pdf` (necesita Python con PyMuPDF y Chrome o Edge) |
 
 ## Variables de entorno
 
@@ -77,6 +78,8 @@ Flujo:
    3. `scripts/seed-admin.ts` → crea o reactiva la cuenta de `ADMIN_EMAIL`.
    4. `server/index.ts` → servidor.
 3. Cada `git push` a `main` del repositorio `kafe-art/biblioqr` despliega automáticamente.
+
+<!-- diagrama: arranque-render -->
 
 Variables que debes completar a mano en Render (**Environment**): `ADMIN_EMAIL`, `BREVO_API_KEY`, `MAIL_FROM_EMAIL`. `JWT_SECRET` y `QR_HMAC_SECRET` se generan solas.
 
